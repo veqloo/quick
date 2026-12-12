@@ -52,48 +52,11 @@ IFACEMETHODIMP ClassFactory::CreateInstance(IUnknown* pUnkOuter, REFIID riid, vo
         return CLASS_E_NOAGGREGATION;
     }
 
-    if (IsEqualCLSID(m_clsid, CLSID_VeqloQuickCommand))
-    {
-        VeqloQuickCommand* pCommand = new (std::nothrow) VeqloQuickCommand();
-        if (!pCommand) return E_OUTOFMEMORY;
-        HRESULT hr = pCommand->QueryInterface(riid, ppv);
-        pCommand->Release();
-        return hr;
-    }
-    else if (IsEqualCLSID(m_clsid, CLSID_VeqloQuickConvertCommand))
-    {
-        VeqloQuickConvertCommand* pCommand = new (std::nothrow) VeqloQuickConvertCommand();
-        if (!pCommand) return E_OUTOFMEMORY;
-        HRESULT hr = pCommand->QueryInterface(riid, ppv);
-        pCommand->Release();
-        return hr;
-    }
-    else if (IsEqualCLSID(m_clsid, CLSID_VeqloQuickCompressCommand))
-    {
-        VeqloQuickCompressCommand* pCommand = new (std::nothrow) VeqloQuickCompressCommand();
-        if (!pCommand) return E_OUTOFMEMORY;
-        HRESULT hr = pCommand->QueryInterface(riid, ppv);
-        pCommand->Release();
-        return hr;
-    }
-    else if (IsEqualCLSID(m_clsid, CLSID_VeqloQuickResizeCommand))
-    {
-        VeqloQuickResizeCommand* pCommand = new (std::nothrow) VeqloQuickResizeCommand();
-        if (!pCommand) return E_OUTOFMEMORY;
-        HRESULT hr = pCommand->QueryInterface(riid, ppv);
-        pCommand->Release();
-        return hr;
-    }
-    else if (IsEqualCLSID(m_clsid, CLSID_VeqloQuickInspectCommand))
-    {
-        VeqloQuickInspectCommand* pCommand = new (std::nothrow) VeqloQuickInspectCommand();
-        if (!pCommand) return E_OUTOFMEMORY;
-        HRESULT hr = pCommand->QueryInterface(riid, ppv);
-        pCommand->Release();
-        return hr;
-    }
-
-    return CLASS_E_CLASSNOTAVAILABLE;
+    IExplorerCommand* pCommand = CreateVeqloQuickCommand(m_clsid);
+    if (!pCommand) return CLASS_E_CLASSNOTAVAILABLE;
+    HRESULT hr = pCommand->QueryInterface(riid, ppv);
+    pCommand->Release();
+    return hr;
 }
 
 IFACEMETHODIMP ClassFactory::LockServer(BOOL fLock)

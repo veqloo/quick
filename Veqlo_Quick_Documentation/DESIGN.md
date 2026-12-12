@@ -25,9 +25,9 @@ All four actions are fully implemented and functional. There are zero placeholde
 
 The menu integrates into the modern Windows 11 context menu via a Sparse Package COM server (`IExplorerCommand`), without requiring the user to select "Show more options". A cascading submenu registry registration is also provided for Windows 10 and classic Explorer fallback.
 
-## 3. Implemented Mini Action Dialogs (WPF Fluent UI)
+## 3. Implemented Mini Action Dialogs (Apple-inspired UI, v1.2)
 
-All dialogs are built using hardware-accelerated Windows Presentation Foundation (WPF) with DirectWrite subpixel typography, DWM immersive dark mode, DWM rounded corners (`DWMWCP_ROUND`), and crisp Lucide vector icons.
+All dialogs are built with WPF, DWM immersive dark mode and rounded corners, and Lucide vector icons. Since v1.2 the visual system is an original Apple-inspired design centralized in `src/app/WpfTheme.cs`: quiet neutrals, one blue accent (#0071E3 / #2997FF in dark), pill buttons, soft 16px cards, segmented controls, switches, thumbnails, live light/dark following Windows, and visible keyboard focus. No Apple assets are used.
 
 ### A. Convert Window
 - Compact file summary strip showing filename, detected format badge, pixel dimensions, and size.
@@ -219,19 +219,19 @@ The final UI should be original Veqlo product design, not a clone of the Veqlo w
 
 ---
 
-## 9. Implemented Visual System (v1.0 Production)
+## 9. Implemented Visual System (v1.2)
 
-The production v1.0 Mini UI implements all requirements from this specification:
-
-- **Dimensions**: Fixed, non-intrusive 460 × 340 px window, centered on screen.
-- **Backdrop & Styling**: Native Windows 11 DWM rounded corners (`DWMWA_WINDOW_CORNER_PREFERENCE = 33 / DWMWCP_ROUND`) and dynamic dark mode detection (`DWMWA_USE_IMMERSIVE_DARK_MODE = 20`).
-- **Color Palettes**:
-  - *Dark Theme*: Surface `#18181B` (Zinc 900), Cards `#27272A` (Zinc 800), Borders `#3F3F46` (Zinc 700), Accent `#3B82F6` (Electric Blue 500), Success `#10B981` (Emerald 500), Error `#EF4444` (Red 500).
-  - *Light Theme*: Surface `#F8FAFC` (Slate 50), Cards `#FFFFFF` (White), Borders `#E2E8F0` (Slate 200), Accent `#2563EB` (Blue 600), Success `#059669` (Emerald 600), Error `#DC2626` (Red 600).
-- **Typography**: Native `Segoe UI Variable Text` and `Segoe UI Variable Display` with seamless fallback to `Segoe UI`.
-- **Keyboard Navigation**: `AcceptButton` bound to `Convertir` / `Listo`, `CancelButton` bound to `Cancelar` / `Cerrar`, with global `Esc` shortcut to dismiss.
-- **States Implemented**:
-  1. *Selection State*: File card with verified JPEG badge, pixel dimensions (`800 × 600 px`), file size, question "¿A qué formato?", active PNG card with accent highlight border, Cancel and Convert buttons.
-  2. *Processing State*: Indeterminate marquee progress indicator, status label ("Convirtiendo imagen a PNG..."), file safety reassurance copy.
-  3. *Completed State*: Emerald checkmark badge, "¡Conversión completada!", output filename, "Ver imagen" (opens converted file), "Abrir carpeta" (reveals file in File Explorer), "Listo" button.
-  4. *Error State*: Red error badge, friendly error description (unsupported format, locked file, no read permissions), "Cerrar" button.
+- **Tokens** live in `WpfTheme.cs` (colors, radii, type scale) and every
+  window/control consumes them; brushes mutate in place so a Windows
+  light/dark flip updates open windows live.
+- **Palette**: light `#F5F5F7` background, white cards, `#1D1D1F` text,
+  `#6E6E73` secondary, accent `#0071E3`; dark `#1C1C1E` background,
+  `#2C2C2E` cards, `#F5F5F7` text, accent `#2997FF`.
+- **Controls**: pill primary/secondary/ghost/danger buttons with focus
+  rings, selectable cards (real ToggleButtons), segmented controls,
+  iOS-style switches, keyboard-operable slider, soft-shadow cards.
+- **States**: options, real per-file progress with cancellation,
+  completed (including partial success with per-file errors), and error
+  with a way back. No fake progress anywhere.
+- **Accessibility**: full keyboard operation, visible focus, automation
+  names, Enter = primary action, Escape = cancel/close.

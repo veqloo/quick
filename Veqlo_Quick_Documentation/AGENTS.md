@@ -8,9 +8,11 @@ Veqlo Quick is a lightweight Windows file utility integrated into Windows File E
 
 The intended flow is:
 
-`File Explorer → right-click → Veqlo Quick → Convert → compact format picker → local conversion`
+`File Explorer → right-click → Veqlo Quick → Convert / Compress / Resize / Inspect details → compact dialog → local operation`
 
-The first working feature is JPG/JPEG → PNG. Other actions such as Compress, Resize, and File information are future product direction, not permission to build them now.
+All four actions are implemented (v1.2). A headless CLI mode
+(`--headless`) mirrors them for scripts. Keep every action real: no fake
+buttons, no placeholder features.
 
 ## 2. Work process
 
@@ -27,19 +29,11 @@ Do not ask the user to manually create files or paste code when you can perform 
 
 ## 3. Scope control
 
-For the first MVP, implement only:
-
-- Windows 11 context-menu entry for Veqlo Quick.
-- Convert action.
-- Selected-file handoff.
-- Local file inspection and validation.
-- Compact conversion UI.
-- JPG/JPEG → PNG conversion.
-- Safe output creation and clear feedback.
+The product scope is the four Explorer actions (Convert, Compress,
+Resize, Inspect details) plus the headless CLI. New features must fit
+"simple software": finished, local, and obviously useful.
 
 Do not add accounts, subscriptions, analytics, telemetry, cloud processing, sync, an updater, a web dashboard, or unrelated utilities.
-
-Do not implement Compress, Resize, or other conversions as fake buttons. If the shell menu architecture requires placeholders, make them visibly disabled or omit them until they are real.
 
 ## 4. Architecture and technical decisions
 
@@ -86,8 +80,8 @@ Before selecting frameworks or libraries, check current official documentation a
 
 - The Quick Mini UI is separate from the Veqlo marketing website.
 - Design for a compact Windows utility window, not a web page.
-- Use Mobbin to research patterns for compact utility flows, format selection, file details, progress, success, and error feedback.
-- Mobbin references are inspiration. Do not copy a product's exact UI, branding, layout, or assets.
+- The visual system is the Apple-inspired design in `src/app/WpfTheme.cs`. Keep new UI on those tokens; do not hardcode colors, radii or font sizes in windows.
+- Design references are inspiration only. Do not copy a product's exact UI, branding, layout, or assets.
 - Keep the interface focused on the selected file and the next action.
 - Use clear labels, restrained typography, consistent spacing, and minimal decoration.
 - Support keyboard navigation, visible focus, screen scaling, and sensible accessibility labels.
@@ -116,26 +110,22 @@ Before selecting frameworks or libraries, check current official documentation a
 - Do not leave dead code, placeholder implementations, or unexplained TODOs in completed features.
 - Keep dependencies minimal and document why each nontrivial dependency is needed.
 
-## 10. Mobbin workflow
+## 10. Design workflow
 
-When Mobbin is available:
-
-1. Search for real examples of compact desktop utilities and focused task dialogs.
-2. Inspect how they handle file selection, choosing an output, progress, completion, and errors.
-3. Record the useful patterns in a short design note.
-4. Create an original Veqlo interface using those patterns.
-5. Do not reproduce screenshots or copy proprietary assets.
-
-If Mobbin does not contain suitable Windows desktop examples, use relevant desktop utility patterns and verify native Windows conventions against official Microsoft guidance.
+The design system lives in `src/app/WpfTheme.cs` (tokens, control styles,
+factories). New surfaces reuse it. Verify light and dark, keyboard focus,
+and every state (options, progress, completed, partial failure, error)
+before calling UI work done.
 
 ## 11. Required validation
 
 Before calling the MVP complete, verify:
 
+- CI is green: build, engine tests, COM test and headless CLI test.
 - The modern Windows 11 context-menu entry appears in the intended location.
-- The selected file reaches the correct action.
-- JPG and JPEG inputs are handled.
-- A valid PNG is produced and can be opened by another application.
+- The selected files reach the correct action, including batches.
+- Every advertised format conversion produces a file whose signature
+  matches its extension, openable by another application.
 - The source file remains unchanged.
 - Existing destination files are not overwritten silently.
 - Invalid, missing, locked, and unsupported files produce understandable feedback.

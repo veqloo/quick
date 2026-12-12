@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace VeqloQuick
@@ -66,6 +67,8 @@ namespace VeqloQuick
         public string Software { get; set; }
         public string GpsCoordinates { get; set; }
         public bool HasMetadata { get; set; }
+        public string Orientation { get; set; }
+        public string ModifiedDate { get; set; }
     }
 
     public static class ImageEngine
@@ -160,19 +163,8 @@ namespace VeqloQuick
                 if (header[0] == 0x00 && header[1] == 0x00 && header[2] == 0x01 && header[3] == 0x00)
                     return ImageFormatType.Ico;
 
-                // Extension fallback
-                string ext = Path.GetExtension(filePath).ToLowerInvariant();
-                switch (ext)
-                {
-                    case ".jpg":
-                    case ".jpeg": return ImageFormatType.Jpeg;
-                    case ".png": return ImageFormatType.Png;
-                    case ".webp": return ImageFormatType.WebP;
-                    case ".bmp": return ImageFormatType.Bmp;
-                    case ".tif":
-                    case ".tiff": return ImageFormatType.Tiff;
-                    case ".ico": return ImageFormatType.Ico;
-                }
+                // No extension fallback: the file signature is the truth.
+                // A renamed or corrupt file must be rejected, not trusted.
             }
             catch { }
 
@@ -189,6 +181,9 @@ namespace VeqloQuick
                 throw new InvalidOperationException("File is empty (0 bytes).");
 
             ImageFormatType fmt = DetectFormat(filePath);
+            if (fmt == ImageFormatType.Unknown)
+                throw new InvalidOperationException("This file is not a supported image (JPG, PNG, WebP, BMP, TIFF or ICO), or it is damaged.");
+
             ImageInfo info = new ImageInfo
             {
                 FilePath = filePath,
@@ -204,15 +199,19 @@ namespace VeqloQuick
             }
             else
             {
-                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (Image img = Image.FromStream(fs, false, false))
+                try
                 {
-                    info.Width = img.Width;
-                    info.Height = img.Height;
-                    info.HasAlpha = (img.PixelFormat == PixelFormat.Format32bppArgb ||
-                                     img.PixelFormat == PixelFormat.Format32bppPArgb ||
-                                     img.PixelFormat == PixelFormat.Format64bppArgb ||
-                                     img.PixelFormat == PixelFormat.Format64bppPArgb);
+                    using (Bitmap bmp = LoadBitmap(filePath))
+                    {
+                        info.Width = bmp.Width;
+                        info.Height = bmp.Height;
+                        info.HasAlpha = BitmapHasAlpha(bmp);
+                    }
+                }
+                catch (InvalidOperationException) { throw; }
+                catch (Exception)
+                {
+                    throw new InvalidOperationException("Could not read this image. The file may be damaged or in a format Veqlo Quick cannot decode.");
                 }
             }
 
@@ -283,10 +282,7 @@ namespace VeqloQuick
                         CreateNoWindow = true,
                         UseShellExecute = false
                     };
-                    using (Process p = Process.Start(psi))
-                    {
-                        p.WaitForExit(3000);
-                    }
+                    RunProcess(psi, 10000, "dwebp");
                     if (File.Exists(tempPng))
                     {
                         using (Image img = Image.FromFile(tempPng))
@@ -326,7 +322,8 @@ namespace VeqloQuick
             if (info.Width > 0 && info.Height > 0)
             {
                 meta.AspectRatio = Math.Round((double)info.Width / info.Height, 2);
-                meta.MegaPixels = Math.Round((double)(info.Width * info.Height) / 1000000.0, 1);
+                meta.MegaPixels = Math.Round(((double)info.Width * info.Height) / 1000000.0, 1);
+            meta.ModifiedDate = fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm");
             }
 
             try
@@ -394,12 +391,23 @@ namespace VeqloQuick
                                         if (den > 0) meta.FocalLength = Math.Round((double)num / den, 1) + " mm";
                                     }
                                     break;
+                                case 0x0112: // Orientation
+                                    if (prop.Value.Length >= 2)
+                                    {
+                                        meta.Orientation = DescribeOrientation(BitConverter.ToUInt16(prop.Value, 0));
+                                    }
+                                    break;
                             }
                         }
+                        meta.GpsCoordinates = ParseGpsCoordinates(props);
                     }
                 }
             }
             catch { }
+
+            if (string.IsNullOrEmpty(meta.ColorDepth))
+                meta.ColorDepth = info.HasAlpha ? "32-bit with alpha" : "24-bit color";
+            if (meta.DpiX <= 0) { meta.DpiX = 96; meta.DpiY = 96; }
 
             return meta;
         }
@@ -409,20 +417,17 @@ namespace VeqloQuick
             if (!File.Exists(inputPath))
                 throw new FileNotFoundException("File not found: " + inputPath);
 
-            string dir = string.IsNullOrEmpty(outputDir) ? Path.GetDirectoryName(inputPath) : outputDir;
-            string baseName = Path.GetFileNameWithoutExtension(inputPath);
-            string ext = Path.GetExtension(inputPath);
             ImageFormatType currentFmt = DetectFormat(inputPath);
+            if (currentFmt == ImageFormatType.Unknown)
+                throw new InvalidOperationException("This file is not a supported image, or it is damaged.");
 
-            string candidate = Path.Combine(dir, baseName + "_clean" + ext);
-            int count = 1;
-            while (File.Exists(candidate))
-            {
-                candidate = Path.Combine(dir, string.Format("{0}_clean ({1}){2}", baseName, count, ext));
-                count++;
-            }
+            string dir = ResolveOutputDir(inputPath, outputDir);
+            string baseName = Path.GetFileNameWithoutExtension(inputPath);
+            // Extension follows the real format, not whatever the file was named.
+            string ext = GetDefaultExtension(currentFmt);
 
-            string tempPath = Path.Combine(dir, string.Format(".veqlo_strip_{0}_{1}", Guid.NewGuid().ToString("N"), ext));
+            string candidate = UniqueCandidate(dir, baseName + "_clean", ext);
+            string tempPath = TempPathIn(dir, ext);
             try
             {
                 using (Bitmap src = LoadBitmap(inputPath))
@@ -446,20 +451,18 @@ namespace VeqloQuick
                         else if (currentFmt == ImageFormatType.WebP) SaveAsWebP(cleanBmp, tempPath, 85);
                         else if (currentFmt == ImageFormatType.Bmp) SaveAsBmp(cleanBmp, tempPath);
                         else if (currentFmt == ImageFormatType.Tiff) SaveAsTiff(cleanBmp, tempPath);
+                        else if (currentFmt == ImageFormatType.Ico) SaveAsIco(cleanBmp, tempPath);
                         else SaveAsPng(cleanBmp, tempPath);
                     }
                 }
 
-                File.Move(tempPath, candidate);
+                candidate = MoveToUnique(tempPath, candidate);
                 tempPath = null;
                 return candidate;
             }
             finally
             {
-                if (!string.IsNullOrEmpty(tempPath) && File.Exists(tempPath))
-                {
-                    try { File.Delete(tempPath); } catch { }
-                }
+                DeleteQuietly(tempPath);
             }
         }
 
@@ -482,17 +485,13 @@ namespace VeqloQuick
                         CreateNoWindow = true,
                         UseShellExecute = false
                     };
-                    using (Process p = Process.Start(psi))
-                    {
-                        p.WaitForExit(10000);
-                        if (p.ExitCode != 0)
-                            throw new InvalidOperationException("Failed to decode WebP image via dwebp.");
-                    }
+                    RunProcess(psi, 30000, "dwebp");
 
                     byte[] pngBytes = File.ReadAllBytes(tempPng);
                     using (MemoryStream ms = new MemoryStream(pngBytes))
+                    using (Bitmap decoded = new Bitmap(ms))
                     {
-                        return new Bitmap(ms);
+                        return DetachBitmap(decoded);
                     }
                 }
                 finally
@@ -516,8 +515,11 @@ namespace VeqloQuick
                 }
 
                 using (MemoryStream ms = new MemoryStream(bytes))
+                using (Bitmap decoded = new Bitmap(ms))
                 {
-                    return new Bitmap(ms);
+                    Bitmap detached = DetachBitmap(decoded);
+                    ApplyExifOrientation(detached, decoded);
+                    return detached;
                 }
             }
         }
@@ -531,78 +533,74 @@ namespace VeqloQuick
         {
             if (!File.Exists(inputPath))
                 throw new FileNotFoundException("Source file does not exist: " + inputPath);
+            if (targetFormat == ImageFormatType.Unknown)
+                throw new NotSupportedException("Unsupported target format.");
 
-            string dir = string.IsNullOrEmpty(outputDir) ? Path.GetDirectoryName(inputPath) : outputDir;
+            string dir = ResolveOutputDir(inputPath, outputDir);
             string baseName = Path.GetFileNameWithoutExtension(inputPath);
             string ext = GetDefaultExtension(targetFormat);
-            string candidate = Path.Combine(dir, baseName + ext);
-
-            int count = 1;
-            while (File.Exists(candidate))
-            {
-                candidate = Path.Combine(dir, string.Format("{0} ({1}){2}", baseName, count, ext));
-                count++;
-            }
-
-            string tempPath = Path.Combine(dir, string.Format(".veqlo_tmp_{0}_{1}", Guid.NewGuid().ToString("N"), ext));
+            string candidate = UniqueCandidate(dir, baseName, ext);
+            string tempPath = TempPathIn(dir, ext);
 
             try
             {
                 using (Bitmap srcBmp = LoadBitmap(inputPath))
                 {
-                    switch (targetFormat)
-                    {
-                        case ImageFormatType.Jpeg:
-                            SaveAsJpeg(srcBmp, tempPath, quality);
-                            break;
-
-                        case ImageFormatType.Png:
-                            SaveAsPng(srcBmp, tempPath);
-                            break;
-
-                        case ImageFormatType.WebP:
-                            SaveAsWebP(srcBmp, tempPath, quality);
-                            break;
-
-                        case ImageFormatType.Bmp:
-                            SaveAsBmp(srcBmp, tempPath);
-                            break;
-
-                        case ImageFormatType.Tiff:
-                            SaveAsTiff(srcBmp, tempPath);
-                            break;
-
-                        case ImageFormatType.Ico:
-                            SaveAsIco(srcBmp, tempPath);
-                            break;
-
-                        default:
-                            throw new NotSupportedException("Unsupported target format: " + targetFormat);
-                    }
+                    EncodeBitmap(srcBmp, targetFormat, quality, preserveAlpha, tempPath);
                 }
 
-                FileInfo fi = new FileInfo(tempPath);
-                if (!fi.Exists || fi.Length == 0)
-                    throw new InvalidOperationException("Generated output file is empty.");
-
-                ImageFormatType createdFmt = DetectFormat(tempPath);
-                if (createdFmt != targetFormat)
-                {
-                    throw new InvalidOperationException(string.Format(
-                        "Format signature verification failed: expected {0}, got {1}.", targetFormat, createdFmt));
-                }
-
-                File.Move(tempPath, candidate);
+                VerifyEncoded(tempPath, targetFormat);
+                candidate = MoveToUnique(tempPath, candidate);
                 tempPath = null;
                 return candidate;
             }
             finally
             {
-                if (!string.IsNullOrEmpty(tempPath) && File.Exists(tempPath))
+                DeleteQuietly(tempPath);
+            }
+        }
+
+        // Encodes a bitmap to a path in the requested format. The file content
+        // always matches the format: no renamed files, ever.
+        private static void EncodeBitmap(Bitmap bmp, ImageFormatType format, int quality, bool preserveAlpha, string outPath)
+        {
+            Bitmap source = bmp;
+            Bitmap flattened = null;
+            try
+            {
+                if (!preserveAlpha && format != ImageFormatType.Jpeg && format != ImageFormatType.Bmp)
                 {
-                    try { File.Delete(tempPath); } catch { }
+                    flattened = FlattenOnWhite(bmp);
+                    source = flattened;
+                }
+
+                switch (format)
+                {
+                    case ImageFormatType.Jpeg: SaveAsJpeg(source, outPath, quality); break;
+                    case ImageFormatType.Png: SaveAsPng(source, outPath); break;
+                    case ImageFormatType.WebP: SaveAsWebP(source, outPath, quality); break;
+                    case ImageFormatType.Bmp: SaveAsBmp(source, outPath); break;
+                    case ImageFormatType.Tiff: SaveAsTiff(source, outPath); break;
+                    case ImageFormatType.Ico: SaveAsIco(source, outPath); break;
+                    default: throw new NotSupportedException("Unsupported target format: " + format);
                 }
             }
+            finally
+            {
+                if (flattened != null) flattened.Dispose();
+            }
+        }
+
+        private static Bitmap FlattenOnWhite(Bitmap bmp)
+        {
+            Bitmap flat = new Bitmap(bmp.Width, bmp.Height, PixelFormat.Format24bppRgb);
+            flat.SetResolution(bmp.HorizontalResolution, bmp.VerticalResolution);
+            using (Graphics g = Graphics.FromImage(flat))
+            {
+                g.Clear(Color.White);
+                g.DrawImage(bmp, 0, 0, bmp.Width, bmp.Height);
+            }
+            return flat;
         }
 
         public static string Compress(string inputPath, int qualityLevel, out long originalSize, out long newSize)
@@ -615,86 +613,75 @@ namespace VeqloQuick
             if (!File.Exists(inputPath))
                 throw new FileNotFoundException("Source file does not exist: " + inputPath);
 
-            FileInfo fiOrig = new FileInfo(inputPath);
-            originalSize = fiOrig.Length;
-
-            string dir = string.IsNullOrEmpty(outputDir) ? Path.GetDirectoryName(inputPath) : outputDir;
-            string baseName = Path.GetFileNameWithoutExtension(inputPath);
-            string ext = Path.GetExtension(inputPath).ToLowerInvariant();
+            originalSize = new FileInfo(inputPath).Length;
             ImageFormatType currentFmt = DetectFormat(inputPath);
+            if (currentFmt == ImageFormatType.Unknown)
+                throw new InvalidOperationException("This file is not a supported image, or it is damaged.");
+            if (currentFmt == ImageFormatType.Ico)
+                throw new InvalidOperationException("ICO files cannot be compressed further. Convert to PNG or WebP instead.");
 
-            string candidate = Path.Combine(dir, string.Format("{0}_compressed{1}", baseName, ext));
-            int count = 1;
-            while (File.Exists(candidate))
-            {
-                candidate = Path.Combine(dir, string.Format("{0}_compressed ({1}){2}", baseName, count, ext));
-                count++;
-            }
-
-            string tempPath = Path.Combine(dir, string.Format(".veqlo_comp_{0}_{1}", Guid.NewGuid().ToString("N"), ext));
+            string dir = ResolveOutputDir(inputPath, outputDir);
+            string baseName = Path.GetFileNameWithoutExtension(inputPath);
+            string ext = GetDefaultExtension(currentFmt);
+            string candidate = UniqueCandidate(dir, baseName + "_compressed", ext);
+            string tempPath = TempPathIn(dir, ext);
 
             try
             {
                 using (Bitmap srcBmp = LoadBitmap(inputPath))
                 {
-                    if (currentFmt == ImageFormatType.WebP)
+                    EncodeCompressed(srcBmp, currentFmt, qualityLevel, tempPath, stripMetadata ? null : ReadPropertyItems(inputPath));
+                    newSize = new FileInfo(tempPath).Length;
+
+                    if (newSize >= originalSize && qualityLevel > 20)
                     {
-                        SaveAsWebP(srcBmp, tempPath, qualityLevel);
-                    }
-                    else if (currentFmt == ImageFormatType.Jpeg)
-                    {
-                        SaveAsJpeg(srcBmp, tempPath, qualityLevel);
-                    }
-                    else if (currentFmt == ImageFormatType.Png)
-                    {
-                        SaveAsOptimizedPng(srcBmp, tempPath, qualityLevel);
-                    }
-                    else if (currentFmt == ImageFormatType.Tiff)
-                    {
-                        SaveAsTiff(srcBmp, tempPath);
-                    }
-                    else
-                    {
-                        SaveAsJpeg(srcBmp, tempPath, qualityLevel);
+                        // One more try, noticeably more aggressive, same format.
+                        int aggressiveQuality = Math.Max(15, qualityLevel - 30);
+                        EncodeCompressed(srcBmp, currentFmt, aggressiveQuality, tempPath, stripMetadata ? null : ReadPropertyItems(inputPath));
+                        newSize = new FileInfo(tempPath).Length;
                     }
                 }
-
-                FileInfo fiComp = new FileInfo(tempPath);
-                newSize = fiComp.Length;
 
                 if (newSize >= originalSize)
                 {
-                    int aggressiveQuality = Math.Max(25, qualityLevel - 25);
-                    using (Bitmap srcBmp = LoadBitmap(inputPath))
-                    {
-                        if (currentFmt == ImageFormatType.WebP)
-                            SaveAsWebP(srcBmp, tempPath, aggressiveQuality);
-                        else if (currentFmt == ImageFormatType.Jpeg)
-                            SaveAsJpeg(srcBmp, tempPath, aggressiveQuality);
-                        else
-                            SaveAsOptimizedPng(srcBmp, tempPath, aggressiveQuality);
-                    }
-
-                    fiComp.Refresh();
-                    newSize = fiComp.Length;
-
-                    if (newSize >= originalSize)
-                    {
-                        throw new InvalidOperationException(
-                            "The file is already highly optimized. Re-encoding at this quality did not reduce the file size.");
-                    }
+                    throw new InvalidOperationException(
+                        "This image is already well optimized. Re-encoding it did not make it smaller, so no file was created.");
                 }
 
-                File.Move(tempPath, candidate);
+                VerifyEncoded(tempPath, currentFmt);
+                candidate = MoveToUnique(tempPath, candidate);
                 tempPath = null;
                 return candidate;
             }
             finally
             {
-                if (!string.IsNullOrEmpty(tempPath) && File.Exists(tempPath))
+                DeleteQuietly(tempPath);
+            }
+        }
+
+        private static PropertyItem[] ReadPropertyItems(string inputPath)
+        {
+            try
+            {
+                using (FileStream fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (Image img = Image.FromStream(fs, false, false))
                 {
-                    try { File.Delete(tempPath); } catch { }
+                    return img.PropertyItems;
                 }
+            }
+            catch { return null; }
+        }
+
+        private static void EncodeCompressed(Bitmap bmp, ImageFormatType format, int quality, string outPath, PropertyItem[] metadata)
+        {
+            switch (format)
+            {
+                case ImageFormatType.Jpeg: SaveAsJpeg(bmp, outPath, quality, metadata); break;
+                case ImageFormatType.WebP: SaveAsWebP(bmp, outPath, quality); break;
+                case ImageFormatType.Png: SaveAsOptimizedPng(bmp, outPath, quality); break;
+                case ImageFormatType.Tiff: SaveAsTiff(bmp, outPath, metadata); break;
+                case ImageFormatType.Bmp: SaveAsBmp(bmp, outPath); break;
+                default: throw new NotSupportedException("Cannot compress format: " + format);
             }
         }
 
@@ -702,59 +689,87 @@ namespace VeqloQuick
         {
             if (!File.Exists(inputPath))
                 throw new FileNotFoundException("Source file does not exist: " + inputPath);
+            if (maxTargetBytes <= 0)
+                throw new ArgumentException("Target size must be a positive number of bytes.");
 
-            FileInfo fiOrig = new FileInfo(inputPath);
-            originalSize = fiOrig.Length;
+            originalSize = new FileInfo(inputPath).Length;
+            ImageFormatType currentFmt = DetectFormat(inputPath);
+            if (currentFmt == ImageFormatType.Unknown)
+                throw new InvalidOperationException("This file is not a supported image, or it is damaged.");
+            if (currentFmt == ImageFormatType.Ico)
+                throw new InvalidOperationException("ICO files cannot be compressed further. Convert to PNG or WebP instead.");
 
-            int low = 15;
-            int high = 95;
-            string bestPath = null;
-            long bestSize = originalSize;
+            string dir = ResolveOutputDir(inputPath, outputDir);
+            string baseName = Path.GetFileNameWithoutExtension(inputPath);
+            string ext = GetDefaultExtension(currentFmt);
+            string candidate = UniqueCandidate(dir, baseName + "_compressed", ext);
+            string tempPath = TempPathIn(dir, ext);
+            string bestPath = TempPathIn(dir, ext);
 
-            for (int iter = 0; iter < 4; iter++)
+            try
             {
-                int mid = (low + high) / 2;
-                long curOrig, curNew;
-                try
+                long bestSize = long.MaxValue;
+                bool reachedTarget = false;
+
+                PropertyItem[] metadata = stripMetadata ? null : ReadPropertyItems(inputPath);
+                using (Bitmap srcBmp = LoadBitmap(inputPath))
                 {
-                    string candidate = Compress(inputPath, mid, stripMetadata, out curOrig, out curNew, outputDir);
-                    if (curNew <= maxTargetBytes)
+                    // Binary search quality in temp files only. The user's folder
+                    // never sees half-finished candidates.
+                    int low = 10;
+                    int high = 95;
+                    for (int iter = 0; iter < 7 && low <= high; iter++)
                     {
-                        if (bestPath != null && File.Exists(bestPath)) try { File.Delete(bestPath); } catch { }
-                        bestPath = candidate;
-                        bestSize = curNew;
-                        low = mid + 1;
-                    }
-                    else
-                    {
-                        if (bestPath == null || curNew < bestSize)
+                        int mid = (low + high) / 2;
+                        EncodeCompressed(srcBmp, currentFmt, mid, tempPath, metadata);
+                        long size = new FileInfo(tempPath).Length;
+
+                        if (size <= maxTargetBytes)
                         {
-                            if (bestPath != null && File.Exists(bestPath)) try { File.Delete(bestPath); } catch { }
-                            bestPath = candidate;
-                            bestSize = curNew;
+                            if (size < bestSize || !reachedTarget)
+                            {
+                                File.Copy(tempPath, bestPath, true);
+                                bestSize = size;
+                            }
+                            reachedTarget = true;
+                            low = mid + 1; // try to keep more quality
                         }
                         else
                         {
-                            if (File.Exists(candidate)) try { File.Delete(candidate); } catch { }
+                            if (!reachedTarget && size < bestSize)
+                            {
+                                File.Copy(tempPath, bestPath, true);
+                                bestSize = size;
+                            }
+                            high = mid - 1;
                         }
-                        high = mid - 1;
                     }
                 }
-                catch
+
+                if (!reachedTarget)
                 {
-                    high = mid - 1;
+                    throw new InvalidOperationException(string.Format(
+                        "Could not get this image under {0}. The smallest result was {1}. Try a larger limit, or resize the image first.",
+                        FormatBytes(maxTargetBytes), FormatBytes(bestSize)));
                 }
 
-                if (low > high) break;
-            }
+                if (bestSize >= originalSize)
+                {
+                    throw new InvalidOperationException(
+                        "This image is already smaller than the limit or already well optimized, so no file was created.");
+                }
 
-            if (bestPath != null && File.Exists(bestPath))
-            {
+                VerifyEncoded(bestPath, currentFmt);
                 newSize = bestSize;
-                return bestPath;
+                candidate = MoveToUnique(bestPath, candidate);
+                bestPath = null;
+                return candidate;
             }
-
-            return Compress(inputPath, 50, stripMetadata, out originalSize, out newSize, outputDir);
+            finally
+            {
+                DeleteQuietly(tempPath);
+                DeleteQuietly(bestPath);
+            }
         }
 
         public static string Resize(string inputPath, int targetWidth, int targetHeight, out int resultWidth, out int resultHeight)
@@ -766,59 +781,30 @@ namespace VeqloQuick
         {
             if (!File.Exists(inputPath))
                 throw new FileNotFoundException("Source file does not exist: " + inputPath);
-
             if (targetWidth <= 0 || targetHeight <= 0)
                 throw new ArgumentException("Dimensions must be positive numbers.");
+            if (targetWidth > 20000 || targetHeight > 20000 ||
+                (long)targetWidth * targetHeight > 200L * 1000 * 1000)
+                throw new ArgumentException("That size is too large. Keep each side under 20,000 px and the total under 200 megapixels.");
 
-            string dir = string.IsNullOrEmpty(outputDir) ? Path.GetDirectoryName(inputPath) : outputDir;
-            string baseName = Path.GetFileNameWithoutExtension(inputPath);
-            string ext = Path.GetExtension(inputPath);
             ImageFormatType currentFmt = DetectFormat(inputPath);
+            if (currentFmt == ImageFormatType.Unknown)
+                throw new InvalidOperationException("This file is not a supported image, or it is damaged.");
 
-            string candidate = Path.Combine(dir, string.Format("{0}_{1}x{2}{3}", baseName, targetWidth, targetHeight, ext));
-            int count = 1;
-            while (File.Exists(candidate))
-            {
-                candidate = Path.Combine(dir, string.Format("{0}_{1}x{2} ({3}){4}", baseName, targetWidth, targetHeight, count, ext));
-                count++;
-            }
-
-            string tempPath = Path.Combine(dir, string.Format(".veqlo_res_{0}_{1}", Guid.NewGuid().ToString("N"), ext));
+            string dir = ResolveOutputDir(inputPath, outputDir);
+            string baseName = Path.GetFileNameWithoutExtension(inputPath);
+            string ext = GetDefaultExtension(currentFmt);
+            string tempPath = TempPathIn(dir, ext);
 
             try
             {
+                int finalW;
+                int finalH;
+
                 using (Bitmap srcBmp = LoadBitmap(inputPath))
                 {
-                    // 1. Orientation check
-                    if (autoSwapOrientation)
-                    {
-                        bool isSrcPortrait = srcBmp.Height > srcBmp.Width;
-                        bool isTargetLandscape = targetWidth > targetHeight;
-                        if (isSrcPortrait && isTargetLandscape)
-                        {
-                            int tmp = targetWidth;
-                            targetWidth = targetHeight;
-                            targetHeight = tmp;
-                        }
-                    }
-
-                    // 2. Prevent upscale check
-                    if (preventUpscale && srcBmp.Width <= targetWidth && srcBmp.Height <= targetHeight)
-                    {
-                        targetWidth = srcBmp.Width;
-                        targetHeight = srcBmp.Height;
-                    }
-
-                    int finalW = targetWidth;
-                    int finalH = targetHeight;
-
-                    // 3. Compute bounding dimensions based on fit mode
-                    if (fitMode == ResizeFitMode.Fit)
-                    {
-                        double ratio = Math.Min((double)targetWidth / srcBmp.Width, (double)targetHeight / srcBmp.Height);
-                        finalW = Math.Max(1, (int)Math.Round(srcBmp.Width * ratio));
-                        finalH = Math.Max(1, (int)Math.Round(srcBmp.Height * ratio));
-                    }
+                    ComputeResizeDimensions(srcBmp.Width, srcBmp.Height, targetWidth, targetHeight,
+                        fitMode, autoSwapOrientation, preventUpscale, out finalW, out finalH);
 
                     PixelFormat pfmt = (currentFmt == ImageFormatType.Jpeg || currentFmt == ImageFormatType.Bmp) ?
                         PixelFormat.Format24bppRgb : PixelFormat.Format32bppArgb;
@@ -838,70 +824,98 @@ namespace VeqloQuick
                             else
                                 g.Clear(Color.Transparent);
 
-                            if (fitMode == ResizeFitMode.Fill)
+                            using (ImageAttributes wrapMode = new ImageAttributes())
                             {
-                                double ratio = Math.Max((double)targetWidth / srcBmp.Width, (double)targetHeight / srcBmp.Height);
-                                int scaledW = (int)Math.Round(srcBmp.Width * ratio);
-                                int scaledH = (int)Math.Round(srcBmp.Height * ratio);
-                                int cropX = (scaledW - targetWidth) / 2;
-                                int cropY = (scaledH - targetHeight) / 2;
-
-                                using (ImageAttributes wrapMode = new ImageAttributes())
+                                wrapMode.SetWrapMode(WrapMode.TileFlipXY);
+                                if (fitMode == ResizeFitMode.Fill)
                                 {
-                                    wrapMode.SetWrapMode(WrapMode.TileFlipXY);
-                                    g.DrawImage(srcBmp, new Rectangle(0, 0, targetWidth, targetHeight), cropX, cropY, (int)(targetWidth / ratio), (int)(targetHeight / ratio), GraphicsUnit.Pixel, wrapMode);
+                                    double ratio = Math.Max((double)finalW / srcBmp.Width, (double)finalH / srcBmp.Height);
+                                    double srcW = finalW / ratio;
+                                    double srcH = finalH / ratio;
+                                    double srcX = (srcBmp.Width - srcW) / 2.0;
+                                    double srcY = (srcBmp.Height - srcH) / 2.0;
+                                    g.DrawImage(srcBmp,
+                                        new RectangleF(0, 0, finalW, finalH),
+                                        new RectangleF((float)srcX, (float)srcY, (float)srcW, (float)srcH),
+                                        GraphicsUnit.Pixel);
                                 }
-                            }
-                            else
-                            {
-                                using (ImageAttributes wrapMode = new ImageAttributes())
+                                else
                                 {
-                                    wrapMode.SetWrapMode(WrapMode.TileFlipXY);
-                                    g.DrawImage(srcBmp, new Rectangle(0, 0, finalW, finalH), 0, 0, srcBmp.Width, srcBmp.Height, GraphicsUnit.Pixel, wrapMode);
+                                    g.DrawImage(srcBmp, new Rectangle(0, 0, finalW, finalH),
+                                        0, 0, srcBmp.Width, srcBmp.Height, GraphicsUnit.Pixel, wrapMode);
                                 }
                             }
                         }
 
-                        switch (currentFmt)
-                        {
-                            case ImageFormatType.Jpeg:
-                                SaveAsJpeg(resizedBmp, tempPath, 92);
-                                break;
-                            case ImageFormatType.Png:
-                                SaveAsPng(resizedBmp, tempPath);
-                                break;
-                            case ImageFormatType.WebP:
-                                SaveAsWebP(resizedBmp, tempPath, 85);
-                                break;
-                            case ImageFormatType.Bmp:
-                                SaveAsBmp(resizedBmp, tempPath);
-                                break;
-                            case ImageFormatType.Tiff:
-                                SaveAsTiff(resizedBmp, tempPath);
-                                break;
-                            case ImageFormatType.Ico:
-                                SaveAsIco(resizedBmp, tempPath);
-                                break;
-                            default:
-                                SaveAsPng(resizedBmp, tempPath);
-                                break;
-                        }
-
-                        resultWidth = finalW;
-                        resultHeight = finalH;
+                        EncodeBitmap(resizedBmp, currentFmt, 92, true, tempPath);
                     }
                 }
 
-                File.Move(tempPath, candidate);
+                VerifyEncoded(tempPath, currentFmt);
+                resultWidth = finalW;
+                resultHeight = finalH;
+
+                // The file name carries the real output size, after fit/swap/upscale rules.
+                string candidate = UniqueCandidate(dir,
+                    string.Format("{0}_{1}x{2}", baseName, finalW, finalH), ext);
+                candidate = MoveToUnique(tempPath, candidate);
                 tempPath = null;
                 return candidate;
             }
             finally
             {
-                if (!string.IsNullOrEmpty(tempPath) && File.Exists(tempPath))
+                DeleteQuietly(tempPath);
+            }
+        }
+
+        // Single source of truth for output dimensions, shared by the engine
+        // and the Resize window preview.
+        public static void ComputeResizeDimensions(int srcWidth, int srcHeight, int targetWidth, int targetHeight,
+            ResizeFitMode fitMode, bool autoSwapOrientation, bool preventUpscale, out int finalWidth, out int finalHeight)
+        {
+            if (autoSwapOrientation)
+            {
+                bool srcPortrait = srcHeight > srcWidth;
+                bool srcLandscape = srcWidth > srcHeight;
+                bool targetLandscape = targetWidth > targetHeight;
+                bool targetPortrait = targetHeight > targetWidth;
+                if ((srcPortrait && targetLandscape) || (srcLandscape && targetPortrait))
                 {
-                    try { File.Delete(tempPath); } catch { }
+                    int tmp = targetWidth;
+                    targetWidth = targetHeight;
+                    targetHeight = tmp;
                 }
+            }
+
+            if (preventUpscale)
+            {
+                if (fitMode == ResizeFitMode.Fit)
+                {
+                    double ratio = Math.Min((double)targetWidth / srcWidth, (double)targetHeight / srcHeight);
+                    if (ratio > 1.0)
+                    {
+                        finalWidth = srcWidth;
+                        finalHeight = srcHeight;
+                        return;
+                    }
+                }
+                else
+                {
+                    targetWidth = Math.Min(targetWidth, srcWidth);
+                    targetHeight = Math.Min(targetHeight, srcHeight);
+                }
+            }
+
+            if (fitMode == ResizeFitMode.Fit)
+            {
+                double ratio = Math.Min((double)targetWidth / srcWidth, (double)targetHeight / srcHeight);
+                finalWidth = Math.Max(1, (int)Math.Round(srcWidth * ratio));
+                finalHeight = Math.Max(1, (int)Math.Round(srcHeight * ratio));
+            }
+            else
+            {
+                finalWidth = targetWidth;
+                finalHeight = targetHeight;
             }
         }
 
@@ -909,6 +923,12 @@ namespace VeqloQuick
 
         private static void SaveAsJpeg(Bitmap bmp, string outPath, int quality)
         {
+            SaveAsJpeg(bmp, outPath, quality, null);
+        }
+
+        private static void SaveAsJpeg(Bitmap bmp, string outPath, int quality, PropertyItem[] metadata)
+        {
+            quality = ClampQuality(quality);
             using (Bitmap rgbBmp = new Bitmap(bmp.Width, bmp.Height, PixelFormat.Format24bppRgb))
             {
                 rgbBmp.SetResolution(bmp.HorizontalResolution, bmp.VerticalResolution);
@@ -918,15 +938,17 @@ namespace VeqloQuick
                     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.DrawImage(bmp, 0, 0, bmp.Width, bmp.Height);
                 }
+                ApplyPropertyItems(rgbBmp, metadata);
 
                 ImageCodecInfo jpegEncoder = GetEncoder(ImageFormat.Jpeg);
-                EncoderParameters ep = new EncoderParameters(1);
-                ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)quality);
-
-                using (FileStream fs = new FileStream(outPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (EncoderParameters ep = new EncoderParameters(1))
                 {
-                    rgbBmp.Save(fs, jpegEncoder, ep);
-                    fs.Flush(true);
+                    ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)quality);
+                    using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        rgbBmp.Save(fs, jpegEncoder, ep);
+                        fs.Flush(true);
+                    }
                 }
             }
         }
@@ -942,7 +964,7 @@ namespace VeqloQuick
                     g.DrawImage(bmp, 0, 0, bmp.Width, bmp.Height);
                 }
 
-                using (FileStream fs = new FileStream(outPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
                     destBmp.Save(fs, ImageFormat.Png);
                     fs.Flush(true);
@@ -950,13 +972,291 @@ namespace VeqloQuick
             }
         }
 
+        // PNG "compression" that actually does something: at high quality it is
+        // lossless (and drops the alpha channel when unused); below that it
+        // quantizes to an indexed palette with a median-cut palette, which is
+        // how tools like pngquant make PNGs dramatically smaller.
         private static void SaveAsOptimizedPng(Bitmap bmp, string outPath, int quality)
         {
-            SaveAsPng(bmp, outPath);
+            quality = ClampQuality(quality);
+            bool hasAlpha = BitmapHasAlpha(bmp);
+
+            if (quality >= 95)
+            {
+                if (!hasAlpha)
+                {
+                    using (Bitmap flat = FlattenOnWhite(bmp))
+                    using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        flat.Save(fs, ImageFormat.Png);
+                        fs.Flush(true);
+                    }
+                }
+                else
+                {
+                    SaveAsPng(bmp, outPath);
+                }
+                return;
+            }
+
+            int maxColors;
+            if (quality >= 85) maxColors = 256;
+            else if (quality >= 70) maxColors = 192;
+            else if (quality >= 55) maxColors = 128;
+            else if (quality >= 40) maxColors = 96;
+            else if (quality >= 25) maxColors = 64;
+            else maxColors = 32;
+
+            using (Bitmap indexed = QuantizeToIndexed(bmp, maxColors))
+            using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                indexed.Save(fs, ImageFormat.Png);
+                fs.Flush(true);
+            }
+        }
+
+        private class ColorBox
+        {
+            public List<int> Colors = new List<int>();
+        }
+
+        private static Bitmap QuantizeToIndexed(Bitmap source, int maxColors)
+        {
+            int width = source.Width;
+            int height = source.Height;
+
+            // Read source pixels once (BGRA).
+            byte[] pixels = new byte[width * height * 4];
+            BitmapData srcData = null;
+            try
+            {
+                srcData = source.LockBits(new Rectangle(0, 0, width, height),
+                    ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                int stride = Math.Abs(srcData.Stride);
+                byte[] row = new byte[stride];
+                for (int y = 0; y < height; y++)
+                {
+                    IntPtr rowPtr = new IntPtr(srcData.Scan0.ToInt64() + (long)y * srcData.Stride);
+                    Marshal.Copy(rowPtr, row, 0, stride);
+                    Array.Copy(row, 0, pixels, y * width * 4, width * 4);
+                }
+            }
+            finally
+            {
+                if (srcData != null) source.UnlockBits(srcData);
+            }
+
+            // Sample colors for palette building (cap the sample size).
+            long totalPixels = (long)width * height;
+            int sampleStep = (int)Math.Max(1, totalPixels / 120000);
+            List<int> samples = new List<int>();
+            HashSet<int> unique = new HashSet<int>();
+            for (long i = 0; i < totalPixels; i += sampleStep)
+            {
+                int argb = ReadArgb(pixels, (int)(i * 4));
+                samples.Add(argb);
+                if (unique.Count <= maxColors) unique.Add(argb);
+            }
+
+            List<int> palette;
+            if (unique.Count <= maxColors && sampleStep == 1)
+            {
+                palette = new List<int>(unique);
+            }
+            else
+            {
+                palette = MedianCutPalette(samples, maxColors);
+            }
+            if (palette.Count == 0) palette.Add(unchecked((int)0xFF000000));
+
+            Bitmap indexed = new Bitmap(width, height, PixelFormat.Format8bppIndexed);
+            indexed.SetResolution(source.HorizontalResolution, source.VerticalResolution);
+
+            ColorPalette colorPalette = indexed.Palette;
+            for (int i = 0; i < colorPalette.Entries.Length; i++)
+            {
+                colorPalette.Entries[i] = i < palette.Count
+                    ? Color.FromArgb(palette[i])
+                    : Color.FromArgb(0, 0, 0, 0);
+            }
+            indexed.Palette = colorPalette;
+
+            Dictionary<int, byte> cache = new Dictionary<int, byte>();
+            BitmapData dstData = null;
+            try
+            {
+                dstData = indexed.LockBits(new Rectangle(0, 0, width, height),
+                    ImageLockMode.WriteOnly, PixelFormat.Format8bppIndexed);
+                int stride = Math.Abs(dstData.Stride);
+                byte[] row = new byte[stride];
+                for (int y = 0; y < height; y++)
+                {
+                    for (int x = 0; x < width; x++)
+                    {
+                        int argb = ReadArgb(pixels, (y * width + x) * 4);
+                        row[x] = NearestPaletteIndex(argb, palette, cache);
+                    }
+                    IntPtr rowPtr = new IntPtr(dstData.Scan0.ToInt64() + (long)y * dstData.Stride);
+                    Marshal.Copy(row, 0, rowPtr, stride);
+                }
+            }
+            finally
+            {
+                if (dstData != null) indexed.UnlockBits(dstData);
+            }
+
+            return indexed;
+        }
+
+        private static int ReadArgb(byte[] bgra, int offset)
+        {
+            int b = bgra[offset];
+            int g = bgra[offset + 1];
+            int r = bgra[offset + 2];
+            int a = bgra[offset + 3];
+            if (a == 0) { r = 0; g = 0; b = 0; }
+            return (a << 24) | (r << 16) | (g << 8) | b;
+        }
+
+        private static List<int> MedianCutPalette(List<int> samples, int maxColors)
+        {
+            List<ColorBox> boxes = new List<ColorBox>();
+            ColorBox first = new ColorBox();
+            first.Colors.AddRange(samples);
+            boxes.Add(first);
+
+            while (boxes.Count < maxColors)
+            {
+                // Pick the box with the widest channel range.
+                int bestIndex = -1;
+                int bestRange = 0;
+                int bestChannel = 0;
+                for (int i = 0; i < boxes.Count; i++)
+                {
+                    if (boxes[i].Colors.Count < 2) continue;
+                    int channel;
+                    int range = WidestChannelRange(boxes[i].Colors, out channel);
+                    if (range > bestRange)
+                    {
+                        bestRange = range;
+                        bestIndex = i;
+                        bestChannel = channel;
+                    }
+                }
+                if (bestIndex < 0 || bestRange == 0) break;
+
+                ColorBox box = boxes[bestIndex];
+                int ch = bestChannel;
+                box.Colors.Sort(delegate(int x, int y)
+                {
+                    return ChannelValue(x, ch).CompareTo(ChannelValue(y, ch));
+                });
+
+                int median = box.Colors.Count / 2;
+                ColorBox lower = new ColorBox();
+                ColorBox upper = new ColorBox();
+                for (int i = 0; i < box.Colors.Count; i++)
+                {
+                    if (i < median) lower.Colors.Add(box.Colors[i]);
+                    else upper.Colors.Add(box.Colors[i]);
+                }
+                if (lower.Colors.Count == 0 || upper.Colors.Count == 0) break;
+
+                boxes.RemoveAt(bestIndex);
+                boxes.Add(lower);
+                boxes.Add(upper);
+            }
+
+            List<int> palette = new List<int>();
+            foreach (ColorBox box in boxes)
+            {
+                if (box.Colors.Count == 0) continue;
+                long sumA = 0, sumR = 0, sumG = 0, sumB = 0;
+                foreach (int argb in box.Colors)
+                {
+                    sumA += (argb >> 24) & 0xFF;
+                    sumR += (argb >> 16) & 0xFF;
+                    sumG += (argb >> 8) & 0xFF;
+                    sumB += argb & 0xFF;
+                }
+                int n = box.Colors.Count;
+                palette.Add((int)(((sumA / n) << 24) | ((sumR / n) << 16) | ((sumG / n) << 8) | (sumB / n)));
+            }
+            return palette;
+        }
+
+        private static int ChannelValue(int argb, int channel)
+        {
+            // channel: 0=A, 1=R, 2=G, 3=B
+            return (argb >> (24 - channel * 8)) & 0xFF;
+        }
+
+        private static int WidestChannelRange(List<int> colors, out int widestChannel)
+        {
+            int[] mins = new int[] { 255, 255, 255, 255 };
+            int[] maxs = new int[] { 0, 0, 0, 0 };
+            foreach (int argb in colors)
+            {
+                for (int ch = 0; ch < 4; ch++)
+                {
+                    int v = ChannelValue(argb, ch);
+                    if (v < mins[ch]) mins[ch] = v;
+                    if (v > maxs[ch]) maxs[ch] = v;
+                }
+            }
+            widestChannel = 1;
+            int best = 0;
+            for (int ch = 0; ch < 4; ch++)
+            {
+                int range = maxs[ch] - mins[ch];
+                // Alpha matters, but less than color for mostly-opaque images.
+                int weighted = ch == 0 ? range / 2 : range;
+                if (weighted > best)
+                {
+                    best = weighted;
+                    widestChannel = ch;
+                }
+            }
+            return best;
+        }
+
+        private static byte NearestPaletteIndex(int argb, List<int> palette, Dictionary<int, byte> cache)
+        {
+            int a = (argb >> 24) & 0xFF;
+            int r = (argb >> 16) & 0xFF;
+            int g = (argb >> 8) & 0xFF;
+            int b = argb & 0xFF;
+
+            int key = ((a >> 4) << 15) | ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+            byte cached;
+            if (cache.TryGetValue(key, out cached)) return cached;
+
+            int bestIndex = 0;
+            long bestDistance = long.MaxValue;
+            for (int i = 0; i < palette.Count; i++)
+            {
+                int p = palette[i];
+                int da = a - ((p >> 24) & 0xFF);
+                int dr = r - ((p >> 16) & 0xFF);
+                int dg = g - ((p >> 8) & 0xFF);
+                int db = b - (p & 0xFF);
+                long distance = (long)da * da * 4 + dr * dr * 3 + dg * dg * 4 + db * db * 2;
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestIndex = i;
+                    if (distance == 0) break;
+                }
+            }
+
+            byte result = (byte)bestIndex;
+            cache[key] = result;
+            return result;
         }
 
         private static void SaveAsWebP(Bitmap bmp, string outPath, int quality)
         {
+            quality = ClampQuality(quality);
             string tempPng = Path.Combine(Path.GetTempPath(), "veqlo_webp_encode_" + Guid.NewGuid().ToString("N") + ".png");
             try
             {
@@ -973,12 +1273,7 @@ namespace VeqloQuick
                     CreateNoWindow = true,
                     UseShellExecute = false
                 };
-                using (Process p = Process.Start(psi))
-                {
-                    p.WaitForExit(10000);
-                    if (p.ExitCode != 0)
-                        throw new InvalidOperationException("Failed to encode WebP image via cwebp.");
-                }
+                RunProcess(psi, 30000, "cwebp");
             }
             finally
             {
@@ -998,7 +1293,7 @@ namespace VeqloQuick
                     g.DrawImage(bmp, 0, 0, bmp.Width, bmp.Height);
                 }
 
-                using (FileStream fs = new FileStream(outPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
                     rgbBmp.Save(fs, ImageFormat.Bmp);
                     fs.Flush(true);
@@ -1008,6 +1303,11 @@ namespace VeqloQuick
 
         private static void SaveAsTiff(Bitmap bmp, string outPath)
         {
+            SaveAsTiff(bmp, outPath, null);
+        }
+
+        private static void SaveAsTiff(Bitmap bmp, string outPath, PropertyItem[] metadata)
+        {
             using (Bitmap destBmp = new Bitmap(bmp.Width, bmp.Height, PixelFormat.Format32bppArgb))
             {
                 destBmp.SetResolution(bmp.HorizontalResolution, bmp.VerticalResolution);
@@ -1016,15 +1316,17 @@ namespace VeqloQuick
                     g.Clear(Color.Transparent);
                     g.DrawImage(bmp, 0, 0, bmp.Width, bmp.Height);
                 }
+                ApplyPropertyItems(destBmp, metadata);
 
                 ImageCodecInfo tiffEncoder = GetEncoder(ImageFormat.Tiff);
-                EncoderParameters ep = new EncoderParameters(1);
-                ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Compression, (long)EncoderValue.CompressionLZW);
-
-                using (FileStream fs = new FileStream(outPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (EncoderParameters ep = new EncoderParameters(1))
                 {
-                    destBmp.Save(fs, tiffEncoder, ep);
-                    fs.Flush(true);
+                    ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Compression, (long)EncoderValue.CompressionLZW);
+                    using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        destBmp.Save(fs, tiffEncoder, ep);
+                        fs.Flush(true);
+                    }
                 }
             }
         }
@@ -1057,7 +1359,11 @@ namespace VeqloQuick
                         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         g.SmoothingMode = SmoothingMode.HighQuality;
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                        g.DrawImage(bmp, 0, 0, sz, sz);
+                        // Keep the original aspect ratio, centered with padding.
+                        double ratio = Math.Min((double)sz / bmp.Width, (double)sz / bmp.Height);
+                        int drawW = Math.Max(1, (int)Math.Round(bmp.Width * ratio));
+                        int drawH = Math.Max(1, (int)Math.Round(bmp.Height * ratio));
+                        g.DrawImage(bmp, (sz - drawW) / 2, (sz - drawH) / 2, drawW, drawH);
                     }
 
                     using (MemoryStream ms = new MemoryStream())
@@ -1069,7 +1375,7 @@ namespace VeqloQuick
                 }
             }
 
-            using (FileStream fs = new FileStream(outPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None))
             using (BinaryWriter bw = new BinaryWriter(fs))
             {
                 bw.Write((ushort)0); // reserved
@@ -1099,6 +1405,18 @@ namespace VeqloQuick
                 }
 
                 bw.Flush();
+            }
+        }
+
+        private static void ApplyPropertyItems(Bitmap bmp, PropertyItem[] metadata)
+        {
+            if (metadata == null) return;
+            foreach (PropertyItem item in metadata)
+            {
+                // Skip orientation: pixels are already rotated, keeping the tag
+                // would rotate the result a second time in viewers.
+                if (item.Id == 0x0112) continue;
+                try { bmp.SetPropertyItem(item); } catch { }
             }
         }
 
@@ -1141,11 +1459,332 @@ namespace VeqloQuick
             }
         }
 
+
+        // --- Shared helpers ---
+
+        private static string ResolveOutputDir(string inputPath, string outputDir)
+        {
+            string dir = string.IsNullOrEmpty(outputDir)
+                ? Path.GetDirectoryName(Path.GetFullPath(inputPath))
+                : outputDir;
+            if (string.IsNullOrEmpty(dir))
+                dir = Environment.CurrentDirectory;
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        private static string UniqueCandidate(string dir, string baseName, string ext)
+        {
+            string candidate = Path.Combine(dir, baseName + ext);
+            int count = 1;
+            while (File.Exists(candidate))
+            {
+                candidate = Path.Combine(dir, string.Format("{0} ({1}){2}", baseName, count, ext));
+                count++;
+            }
+            return candidate;
+        }
+
+        private static string TempPathIn(string dir, string ext)
+        {
+            return Path.Combine(dir, ".veqlo_tmp_" + Guid.NewGuid().ToString("N") + ext);
+        }
+
+        private static void DeleteQuietly(string path)
+        {
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            {
+                try { File.Delete(path); } catch { }
+            }
+        }
+
+        // Moves temp to candidate, picking a new unique name if another process
+        // claimed the candidate in the meantime. Never overwrites.
+        private static string MoveToUnique(string tempPath, string candidate)
+        {
+            string dir = Path.GetDirectoryName(candidate);
+            string baseName = Path.GetFileNameWithoutExtension(candidate);
+            string ext = Path.GetExtension(candidate);
+            string target = candidate;
+            int count = 1;
+            while (true)
+            {
+                try
+                {
+                    File.Move(tempPath, target);
+                    return target;
+                }
+                catch (IOException)
+                {
+                    if (!File.Exists(target)) throw;
+                    target = Path.Combine(dir, string.Format("{0} ({1}){2}", baseName, count, ext));
+                    count++;
+                    if (count > 10000) throw;
+                }
+            }
+        }
+
+        private static void VerifyEncoded(string path, ImageFormatType expected)
+        {
+            FileInfo fi = new FileInfo(path);
+            if (!fi.Exists || fi.Length == 0)
+                throw new InvalidOperationException("The generated file was empty, so nothing was saved.");
+            ImageFormatType actual = DetectFormat(path);
+            if (actual != expected)
+                throw new InvalidOperationException("The generated file did not verify as " +
+                    GetFormatDisplayName(expected) + ", so nothing was saved.");
+        }
+
+        private static int ClampQuality(int quality)
+        {
+            if (quality < 1) return 1;
+            if (quality > 100) return 100;
+            return quality;
+        }
+
+        private static void RunProcess(ProcessStartInfo psi, int timeoutMs, string toolName)
+        {
+            psi.CreateNoWindow = true;
+            psi.UseShellExecute = false;
+            psi.RedirectStandardError = true;
+            psi.RedirectStandardOutput = true;
+            using (Process p = Process.Start(psi))
+            {
+                // Drain pipes so the tool cannot block on a full buffer.
+                p.OutputDataReceived += delegate { };
+                p.ErrorDataReceived += delegate { };
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+
+                if (!p.WaitForExit(timeoutMs))
+                {
+                    try { p.Kill(); } catch { }
+                    throw new InvalidOperationException(toolName + " took too long and was stopped.");
+                }
+                if (p.ExitCode != 0)
+                    throw new InvalidOperationException("WebP processing failed (" + toolName + " exited with code " + p.ExitCode + ").");
+            }
+        }
+
+        // GDI+ keeps a reference to the source stream; clone pixels into a
+        // standalone bitmap so callers can dispose everything else safely.
+        private static Bitmap DetachBitmap(Bitmap source)
+        {
+            PixelFormat format = source.PixelFormat;
+            if (format == PixelFormat.Format1bppIndexed ||
+                format == PixelFormat.Format4bppIndexed ||
+                format == PixelFormat.Format8bppIndexed ||
+                format == PixelFormat.Format16bppGrayScale ||
+                format == PixelFormat.Undefined ||
+                format == PixelFormat.DontCare)
+            {
+                format = PixelFormat.Format32bppArgb;
+            }
+
+            Bitmap copy = new Bitmap(source.Width, source.Height, format);
+            copy.SetResolution(source.HorizontalResolution, source.VerticalResolution);
+            using (Graphics g = Graphics.FromImage(copy))
+            {
+                g.CompositingMode = CompositingMode.SourceCopy;
+                g.DrawImage(source, 0, 0, source.Width, source.Height);
+            }
+            return copy;
+        }
+
+        // Phone photos are usually stored sideways with an EXIF orientation tag.
+        // Apply it so converted/resized copies look the way the user saw them.
+        private static void ApplyExifOrientation(Bitmap detached, Bitmap original)
+        {
+            try
+            {
+                const int OrientationId = 0x0112;
+                bool has = false;
+                foreach (int id in original.PropertyIdList)
+                {
+                    if (id == OrientationId) { has = true; break; }
+                }
+                if (!has) return;
+
+                PropertyItem item = original.GetPropertyItem(OrientationId);
+                if (item == null || item.Value == null || item.Value.Length < 2) return;
+                int orientation = BitConverter.ToUInt16(item.Value, 0);
+
+                switch (orientation)
+                {
+                    case 2: detached.RotateFlip(RotateFlipType.RotateNoneFlipX); break;
+                    case 3: detached.RotateFlip(RotateFlipType.Rotate180FlipNone); break;
+                    case 4: detached.RotateFlip(RotateFlipType.Rotate180FlipX); break;
+                    case 5: detached.RotateFlip(RotateFlipType.Rotate90FlipX); break;
+                    case 6: detached.RotateFlip(RotateFlipType.Rotate90FlipNone); break;
+                    case 7: detached.RotateFlip(RotateFlipType.Rotate270FlipX); break;
+                    case 8: detached.RotateFlip(RotateFlipType.Rotate270FlipNone); break;
+                }
+            }
+            catch { }
+        }
+
+        private static string DescribeOrientation(int orientation)
+        {
+            switch (orientation)
+            {
+                case 1: return "Normal";
+                case 2: return "Mirrored horizontally";
+                case 3: return "Rotated 180°";
+                case 4: return "Mirrored vertically";
+                case 5: return "Mirrored and rotated 90°";
+                case 6: return "Rotated 90° (portrait photo)";
+                case 7: return "Mirrored and rotated 270°";
+                case 8: return "Rotated 270° (portrait photo)";
+                default: return "Unknown (" + orientation + ")";
+            }
+        }
+
+        private static string ParseGpsCoordinates(PropertyItem[] props)
+        {
+            try
+            {
+                string latRef = null;
+                string lonRef = null;
+                double? latitude = null;
+                double? longitude = null;
+
+                foreach (PropertyItem prop in props)
+                {
+                    if (prop.Value == null) continue;
+                    switch (prop.Id)
+                    {
+                        case 0x0001: latRef = Encoding.ASCII.GetString(prop.Value).Trim('\0', ' '); break;
+                        case 0x0002: latitude = ParseGpsDegrees(prop.Value); break;
+                        case 0x0003: lonRef = Encoding.ASCII.GetString(prop.Value).Trim('\0', ' '); break;
+                        case 0x0004: longitude = ParseGpsDegrees(prop.Value); break;
+                    }
+                }
+
+                if (latitude.HasValue && longitude.HasValue)
+                {
+                    double lat = latitude.Value;
+                    double lon = longitude.Value;
+                    if (latRef == "S") lat = -lat;
+                    if (lonRef == "W") lon = -lon;
+                    return string.Format("{0:0.000000}, {1:0.000000}", lat, lon);
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static double? ParseGpsDegrees(byte[] value)
+        {
+            // Three rationals: degrees, minutes, seconds (8 bytes each).
+            if (value == null || value.Length < 24) return null;
+            double[] parts = new double[3];
+            for (int i = 0; i < 3; i++)
+            {
+                uint num = BitConverter.ToUInt32(value, i * 8);
+                uint den = BitConverter.ToUInt32(value, i * 8 + 4);
+                parts[i] = den == 0 ? 0 : (double)num / den;
+            }
+            return parts[0] + parts[1] / 60.0 + parts[2] / 3600.0;
+        }
+
+        private static bool BitmapHasAlpha(Bitmap bmp)
+        {
+            if (bmp.PixelFormat != PixelFormat.Format32bppArgb &&
+                bmp.PixelFormat != PixelFormat.Format32bppPArgb &&
+                bmp.PixelFormat != PixelFormat.Format64bppArgb &&
+                bmp.PixelFormat != PixelFormat.Format64bppPArgb &&
+                bmp.PixelFormat != PixelFormat.Format16bppArgb1555)
+            {
+                return false;
+            }
+
+            BitmapData data = null;
+            try
+            {
+                Rectangle rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+                data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                int stride = Math.Abs(data.Stride);
+                byte[] row = new byte[stride];
+                for (int y = 0; y < bmp.Height; y++)
+                {
+                    IntPtr rowPtr = new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride);
+                    Marshal.Copy(rowPtr, row, 0, stride);
+                    for (int x = 0; x < bmp.Width; x++)
+                    {
+                        if (row[x * 4 + 3] < 255) return true;
+                    }
+                }
+                return false;
+            }
+            catch
+            {
+                return true; // format has an alpha channel; assume it is used
+            }
+            finally
+            {
+                if (data != null) bmp.UnlockBits(data);
+            }
+        }
+
+        // Real size estimate: actually encode the file once into a temp file.
+        // Used by the Convert/Compress windows instead of invented ratios.
+        public static long EstimateEncodedSize(string inputPath, ImageFormatType targetFormat, int quality, bool preserveAlpha)
+        {
+            string tempPath = Path.Combine(Path.GetTempPath(),
+                "veqlo_estimate_" + Guid.NewGuid().ToString("N") + GetDefaultExtension(targetFormat));
+            try
+            {
+                using (Bitmap bmp = LoadBitmap(inputPath))
+                {
+                    if (targetFormat == ImageFormatType.Png && quality < 100)
+                        SaveAsOptimizedPng(bmp, tempPath, quality);
+                    else
+                        EncodeBitmap(bmp, targetFormat, quality, preserveAlpha, tempPath);
+                }
+                return new FileInfo(tempPath).Length;
+            }
+            finally
+            {
+                DeleteQuietly(tempPath);
+            }
+        }
+
+        // Small PNG thumbnail (oriented correctly) for window previews.
+        public static byte[] GetThumbnailPngBytes(string inputPath, int maxDimension)
+        {
+            using (Bitmap src = LoadBitmap(inputPath))
+            {
+                double ratio = Math.Min(1.0, Math.Min(
+                    (double)maxDimension / src.Width, (double)maxDimension / src.Height));
+                int w = Math.Max(1, (int)Math.Round(src.Width * ratio));
+                int h = Math.Max(1, (int)Math.Round(src.Height * ratio));
+
+                using (Bitmap thumb = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics g = Graphics.FromImage(thumb))
+                    {
+                        g.CompositingQuality = CompositingQuality.HighQuality;
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.SmoothingMode = SmoothingMode.HighQuality;
+                        g.Clear(Color.Transparent);
+                        g.DrawImage(src, 0, 0, w, h);
+                    }
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        thumb.Save(ms, ImageFormat.Png);
+                        return ms.ToArray();
+                    }
+                }
+            }
+        }
+
         public static string FormatBytes(long bytes)
         {
+            if (bytes < 0) bytes = 0;
             if (bytes < 1024) return bytes + " B";
-            if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.#") + " KB";
-            return (bytes / (1024.0 * 1024.0)).ToString("0.##") + " MB";
+            if (bytes < 1024L * 1024) return (bytes / 1024.0).ToString("0.#") + " KB";
+            if (bytes < 1024L * 1024 * 1024) return (bytes / (1024.0 * 1024.0)).ToString("0.##") + " MB";
+            return (bytes / (1024.0 * 1024.0 * 1024.0)).ToString("0.##") + " GB";
         }
     }
 }

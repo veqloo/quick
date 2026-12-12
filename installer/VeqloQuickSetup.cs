@@ -15,6 +15,13 @@ using System.Windows.Shapes;
 using Microsoft.Win32;
 using ShapePath = System.Windows.Shapes.Path;
 
+[assembly: System.Reflection.AssemblyTitle("Veqlo Quick Setup")]
+[assembly: System.Reflection.AssemblyDescription("Installs Veqlo Quick, the File Explorer image utility by Veqlo.")]
+[assembly: System.Reflection.AssemblyCompany("Veqlo")]
+[assembly: System.Reflection.AssemblyProduct("Veqlo Quick")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+
 namespace VeqloQuickSetup
 {
     public static class SetupTheme
@@ -96,43 +103,43 @@ namespace VeqloQuickSetup
 
             if (IsDarkMode)
             {
-                ColorBackground = Color.FromRgb(11, 11, 14);
-                ColorSurface = Color.FromRgb(21, 21, 26);
-                ColorSurfaceHover = Color.FromRgb(28, 28, 36);
-                ColorSurfaceSelected = Color.FromRgb(20, 28, 46);
-                ColorBorder = Color.FromRgb(37, 37, 46);
-                ColorBorderHover = Color.FromRgb(56, 56, 70);
-                ColorBorderSelected = Color.FromRgb(59, 130, 246);
-                ColorTextPrimary = Color.FromRgb(244, 244, 246);
-                ColorTextSecondary = Color.FromRgb(142, 142, 155);
-                ColorTextMuted = Color.FromRgb(90, 90, 102);
-                ColorAccent = Color.FromRgb(59, 130, 246);
-                ColorAccentHover = Color.FromRgb(37, 99, 235);
-                ColorAccentPressed = Color.FromRgb(29, 78, 216);
-                ColorAccentMuted = Color.FromArgb(40, 59, 130, 246);
-                ColorSuccess = Color.FromRgb(16, 185, 129);
-                ColorError = Color.FromRgb(239, 68, 68);
-                ColorErrorHover = Color.FromRgb(220, 38, 38);
+                ColorBackground = Color.FromRgb(28, 28, 30);
+                ColorSurface = Color.FromRgb(44, 44, 46);
+                ColorSurfaceHover = Color.FromRgb(58, 58, 60);
+                ColorSurfaceSelected = Color.FromRgb(10, 42, 74);
+                ColorBorder = Color.FromRgb(56, 56, 58);
+                ColorBorderHover = Color.FromRgb(72, 72, 74);
+                ColorBorderSelected = Color.FromRgb(41, 151, 255);
+                ColorTextPrimary = Color.FromRgb(245, 245, 247);
+                ColorTextSecondary = Color.FromRgb(161, 161, 166);
+                ColorTextMuted = Color.FromRgb(142, 142, 147);
+                ColorAccent = Color.FromRgb(41, 151, 255);
+                ColorAccentHover = Color.FromRgb(64, 156, 255);
+                ColorAccentPressed = Color.FromRgb(0, 113, 227);
+                ColorAccentMuted = Color.FromArgb(46, 41, 151, 255);
+                ColorSuccess = Color.FromRgb(48, 209, 88);
+                ColorError = Color.FromRgb(255, 69, 58);
+                ColorErrorHover = Color.FromRgb(255, 105, 97);
             }
             else
             {
-                ColorBackground = Color.FromRgb(248, 250, 252);
+                ColorBackground = Color.FromRgb(245, 245, 247);
                 ColorSurface = Color.FromRgb(255, 255, 255);
-                ColorSurfaceHover = Color.FromRgb(241, 245, 249);
-                ColorSurfaceSelected = Color.FromRgb(239, 246, 255);
-                ColorBorder = Color.FromRgb(226, 232, 240);
-                ColorBorderHover = Color.FromRgb(203, 213, 225);
-                ColorBorderSelected = Color.FromRgb(37, 99, 235);
-                ColorTextPrimary = Color.FromRgb(15, 23, 42);
-                ColorTextSecondary = Color.FromRgb(100, 116, 139);
-                ColorTextMuted = Color.FromRgb(148, 163, 184);
-                ColorAccent = Color.FromRgb(37, 99, 235);
-                ColorAccentHover = Color.FromRgb(29, 78, 216);
-                ColorAccentPressed = Color.FromRgb(30, 64, 175);
-                ColorAccentMuted = Color.FromArgb(30, 37, 99, 235);
-                ColorSuccess = Color.FromRgb(5, 150, 105);
-                ColorError = Color.FromRgb(220, 38, 38);
-                ColorErrorHover = Color.FromRgb(185, 28, 28);
+                ColorSurfaceHover = Color.FromRgb(251, 251, 253);
+                ColorSurfaceSelected = Color.FromRgb(232, 242, 254);
+                ColorBorder = Color.FromRgb(227, 227, 232);
+                ColorBorderHover = Color.FromRgb(210, 210, 215);
+                ColorBorderSelected = Color.FromRgb(0, 113, 227);
+                ColorTextPrimary = Color.FromRgb(29, 29, 31);
+                ColorTextSecondary = Color.FromRgb(110, 110, 115);
+                ColorTextMuted = Color.FromRgb(134, 134, 139);
+                ColorAccent = Color.FromRgb(0, 113, 227);
+                ColorAccentHover = Color.FromRgb(0, 119, 237);
+                ColorAccentPressed = Color.FromRgb(0, 96, 201);
+                ColorAccentMuted = Color.FromArgb(28, 0, 113, 227);
+                ColorSuccess = Color.FromRgb(36, 138, 61);
+                ColorError = Color.FromRgb(215, 0, 21);
+                ColorErrorHover = Color.FromRgb(183, 0, 18);
             }
 
             BrushBackground = new SolidColorBrush(ColorBackground);
@@ -166,7 +173,7 @@ namespace VeqloQuickSetup
         private static Style BuildPrimaryButtonStyle()
         {
             Style style = new Style(typeof(Button));
-            style.Setters.Add(new Setter(Button.HeightProperty, 34.0));
+            style.Setters.Add(new Setter(Button.HeightProperty, 36.0));
             style.Setters.Add(new Setter(Button.FontSizeProperty, 12.5));
             style.Setters.Add(new Setter(Button.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(Button.FontWeightProperty, FontWeights.SemiBold));
@@ -175,7 +182,7 @@ namespace VeqloQuickSetup
 
             ControlTemplate template = new ControlTemplate(typeof(Button));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "btnBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
             border.SetValue(Border.BackgroundProperty, BrushAccent);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             border.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)));
@@ -207,7 +214,7 @@ namespace VeqloQuickSetup
         private static Style BuildSecondaryButtonStyle()
         {
             Style style = new Style(typeof(Button));
-            style.Setters.Add(new Setter(Button.HeightProperty, 34.0));
+            style.Setters.Add(new Setter(Button.HeightProperty, 36.0));
             style.Setters.Add(new Setter(Button.FontSizeProperty, 12.0));
             style.Setters.Add(new Setter(Button.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(Button.FontWeightProperty, FontWeights.Medium));
@@ -216,7 +223,7 @@ namespace VeqloQuickSetup
 
             ControlTemplate template = new ControlTemplate(typeof(Button));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "btnBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
             border.SetValue(Border.BackgroundProperty, BrushSurface);
             border.SetValue(Border.BorderBrushProperty, BrushBorder);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
@@ -249,7 +256,7 @@ namespace VeqloQuickSetup
         private static Style BuildDangerButtonStyle()
         {
             Style style = new Style(typeof(Button));
-            style.Setters.Add(new Setter(Button.HeightProperty, 34.0));
+            style.Setters.Add(new Setter(Button.HeightProperty, 36.0));
             style.Setters.Add(new Setter(Button.FontSizeProperty, 12.0));
             style.Setters.Add(new Setter(Button.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(Button.FontWeightProperty, FontWeights.SemiBold));
@@ -258,7 +265,7 @@ namespace VeqloQuickSetup
 
             ControlTemplate template = new ControlTemplate(typeof(Button));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "btnBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
             border.SetValue(Border.BackgroundProperty, BrushError);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(0));
             border.SetValue(Border.PaddingProperty, new Thickness(16, 0, 16, 0));
@@ -300,7 +307,7 @@ namespace VeqloQuickSetup
             FrameworkElementFactory boxBorder = new FrameworkElementFactory(typeof(Border), "boxBorder");
             boxBorder.SetValue(Border.WidthProperty, 16.0);
             boxBorder.SetValue(Border.HeightProperty, 16.0);
-            boxBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            boxBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
             boxBorder.SetValue(Border.BorderBrushProperty, BrushBorderHover);
             boxBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1.2));
             boxBorder.SetValue(Border.BackgroundProperty, BrushSurface);
@@ -352,7 +359,7 @@ namespace VeqloQuickSetup
 
             ControlTemplate template = new ControlTemplate(typeof(TextBox));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "txtBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
             border.SetValue(Border.BackgroundProperty, BrushSurface);
             border.SetValue(Border.BorderBrushProperty, BrushBorder);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
@@ -434,11 +441,16 @@ namespace VeqloQuickSetup
 
         private const string AppName = "Veqlo Quick";
         private const string PackageName = "Veqlo.Quick";
-        private const string Version = "1.1.0";
+        private const string Version = "1.2.0";
         private const string Publisher = "Veqlo";
 
         private bool isUninstall = false;
         private string targetInstallPath;
+        private bool registerModern = true;
+        private bool registerClassic = true;
+        private string installWarning = null;
+        private enum SetupState { Welcome, Working, Completed, Error }
+        private SetupState state = SetupState.Welcome;
 
         private Grid rootGrid;
         private StackPanel contentStack;
@@ -462,10 +474,43 @@ namespace VeqloQuickSetup
 
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             targetInstallPath = System.IO.Path.Combine(localAppData, @"Programs\Veqlo Quick");
+            if (isUninstall)
+            {
+                targetInstallPath = DetectInstalledPath(targetInstallPath);
+            }
 
             BuildLayout();
             if (isUninstall) ShowUninstallWelcome();
             else ShowInstallWelcome();
+        }
+
+        private string DetectInstalledPath(string fallback)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Uninstall\VeqloQuick"))
+                {
+                    if (key != null)
+                    {
+                        string location = key.GetValue("InstallLocation") as string;
+                        if (!string.IsNullOrEmpty(location) &&
+                            System.IO.Directory.Exists(location))
+                            return location;
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                string exeDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+                if (System.IO.File.Exists(System.IO.Path.Combine(exeDir, "VeqloQuick.exe")))
+                    return exeDir;
+            }
+            catch { }
+
+            return fallback;
         }
 
         private void BuildLayout()
@@ -485,7 +530,7 @@ namespace VeqloQuickSetup
             {
                 Width = 44,
                 Height = 44,
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = new CornerRadius(14),
                 Background = SetupTheme.BrushAccent,
                 Margin = new Thickness(0, 0, 14, 0)
             };
@@ -519,7 +564,7 @@ namespace VeqloQuickSetup
             Border verPill = new Border
             {
                 Background = SetupTheme.BrushAccentMuted,
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(6, 2, 6, 2),
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -585,7 +630,7 @@ namespace VeqloQuickSetup
                 Background = SetupTheme.BrushSurface,
                 BorderBrush = SetupTheme.BrushBorder,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(16),
                 Padding = new Thickness(14),
                 Margin = new Thickness(0, 0, 0, 14)
             };
@@ -632,7 +677,7 @@ namespace VeqloQuickSetup
                 Background = SetupTheme.BrushSurface,
                 BorderBrush = SetupTheme.BrushBorder,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = new CornerRadius(18),
                 Padding = new Thickness(10, 6, 10, 6)
             };
             txtInstallDir = new TextBox
@@ -652,13 +697,13 @@ namespace VeqloQuickSetup
             btnBrowse.Margin = new Thickness(8, 0, 0, 0);
             btnBrowse.Click += (s, e) =>
             {
-                using (System.Windows.Forms.FolderBrowserDialog fbd = new System.Windows.Forms.FolderBrowserDialog())
+                string picked = SetupFolderPicker.PickFolder(this, "Choose where to install Veqlo Quick");
+                if (!string.IsNullOrEmpty(picked))
                 {
-                    fbd.SelectedPath = txtInstallDir.Text;
-                    if (fbd.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                    {
-                        txtInstallDir.Text = System.IO.Path.Combine(fbd.SelectedPath, "Veqlo Quick");
-                    }
+                    txtInstallDir.Text = System.IO.Path.GetFileName(picked.TrimEnd('\\'))
+                        .Equals("Veqlo Quick", StringComparison.OrdinalIgnoreCase)
+                        ? picked
+                        : System.IO.Path.Combine(picked, "Veqlo Quick");
                 }
             };
             Grid.SetColumn(btnBrowse, 1);
@@ -700,7 +745,7 @@ namespace VeqloQuickSetup
                 Background = SetupTheme.BrushSurface,
                 BorderBrush = SetupTheme.BrushBorder,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(16),
                 Padding = new Thickness(16),
                 Margin = new Thickness(0, 20, 0, 0)
             };
@@ -833,7 +878,8 @@ namespace VeqloQuickSetup
             {
                 Text = isUninstall ?
                     "All context-menu associations and application files have been safely removed." :
-                    "Right-click any image file in File Explorer and choose Veqlo Quick to Convert, Compress, or Resize.",
+                    "Right-click any image file in File Explorer and choose Veqlo Quick to Convert, Compress, Resize or Inspect details." +
+                    (string.IsNullOrEmpty(installWarning) ? "" : "\n\nNote: " + installWarning),
                 FontSize = 12,
                 Foreground = SetupTheme.BrushTextSecondary,
                 TextWrapping = TextWrapping.Wrap,
@@ -844,10 +890,9 @@ namespace VeqloQuickSetup
 
             contentStack.Children.Add(compStack);
 
+            state = SetupState.Completed;
             btnPrimary.Content = "Finish";
             btnPrimary.IsEnabled = true;
-            btnPrimary.Click -= (s, e) => OnPrimaryClick();
-            btnPrimary.Click += (s, e) => this.Close();
 
             btnSecondary.Visibility = Visibility.Collapsed;
         }
@@ -911,47 +956,63 @@ namespace VeqloQuickSetup
 
             contentStack.Children.Add(errStack);
 
+            state = SetupState.Error;
             btnPrimary.Content = "Close";
             btnPrimary.IsEnabled = true;
-            btnPrimary.Click -= (s, e) => OnPrimaryClick();
-            btnPrimary.Click += (s, e) => this.Close();
 
             btnSecondary.Visibility = Visibility.Collapsed;
         }
 
         private void OnPrimaryClick()
         {
-            if (txtInstallDir != null)
+            if (state == SetupState.Completed || state == SetupState.Error)
             {
-                targetInstallPath = txtInstallDir.Text.Trim();
+                this.Close();
+                return;
+            }
+            if (state == SetupState.Working) return;
+
+            if (!isUninstall)
+            {
+                if (txtInstallDir != null)
+                    targetInstallPath = Environment.ExpandEnvironmentVariables(txtInstallDir.Text.Trim());
+
+                if (string.IsNullOrEmpty(targetInstallPath) ||
+                    System.IO.Path.GetPathRoot(targetInstallPath) == targetInstallPath)
+                {
+                    MessageBox.Show(this,
+                        "Choose a folder to install Veqlo Quick into.",
+                        "Veqlo Quick Setup", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                registerModern = chkWin11 == null || chkWin11.IsChecked == true;
+                registerClassic = chkClassic == null || chkClassic.IsChecked == true;
+                if (!registerModern && !registerClassic)
+                {
+                    MessageBox.Show(this,
+                        "Choose at least one Explorer integration, otherwise Veqlo Quick will not appear in the right-click menu.",
+                        "Veqlo Quick Setup", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
             }
 
+            state = SetupState.Working;
+            installWarning = null;
             ShowProgressState(isUninstall ? "Removing Veqlo Quick..." : "Installing Veqlo Quick...");
 
-            ThreadPool.QueueUserWorkItem((state) =>
+            ThreadPool.QueueUserWorkItem((stateObj) =>
             {
                 try
                 {
-                    if (isUninstall)
-                    {
-                        ExecuteUninstall();
-                    }
-                    else
-                    {
-                        ExecuteInstall();
-                    }
+                    if (isUninstall) ExecuteUninstall();
+                    else ExecuteInstall();
 
-                    this.Dispatcher.Invoke((Action)delegate
-                    {
-                        ShowCompletedState();
-                    });
+                    this.Dispatcher.Invoke((Action)delegate { ShowCompletedState(); });
                 }
                 catch (Exception ex)
                 {
-                    this.Dispatcher.Invoke((Action)delegate
-                    {
-                        ShowErrorState(ex.Message);
-                    });
+                    this.Dispatcher.Invoke((Action)delegate { ShowErrorState(ex.Message); });
                 }
             });
         }
@@ -983,11 +1044,7 @@ namespace VeqloQuickSetup
 
         private void ExecuteInstall()
         {
-            UpdateStatus("Stopping running instances...");
-            foreach (Process p in Process.GetProcessesByName("VeqloQuick"))
-            {
-                try { p.Kill(); p.WaitForExit(1000); } catch { }
-            }
+            StopRunningInstances();
 
             UpdateStatus("Creating installation directory...");
             Directory.CreateDirectory(targetInstallPath);
@@ -997,6 +1054,10 @@ namespace VeqloQuickSetup
             UpdateStatus("Extracting binaries and tools...");
             DeployPayload(targetInstallPath);
 
+            if (!File.Exists(System.IO.Path.Combine(targetInstallPath, "VeqloQuick.exe")))
+                throw new InvalidOperationException(
+                    "The installation package is incomplete (VeqloQuick.exe is missing). Download Veqlo Quick again from veqlo.me.");
+
             // Copy self as uninstaller
             string currentExe = Process.GetCurrentProcess().MainModule.FileName;
             string uninstaller = System.IO.Path.Combine(targetInstallPath, "VeqloQuickSetup.exe");
@@ -1005,37 +1066,49 @@ namespace VeqloQuickSetup
                 File.Copy(currentExe, uninstaller, true);
             }
 
-            UpdateStatus("Registering Windows 11 Shell extension...");
-            string manifestPath = System.IO.Path.Combine(targetInstallPath, "AppxManifest.xml");
-            if (File.Exists(manifestPath))
+            if (registerModern)
             {
-                try
+                UpdateStatus("Registering Windows 11 context menu...");
+                string manifestPath = System.IO.Path.Combine(targetInstallPath, "AppxManifest.xml");
+                string sparseError = null;
+                if (File.Exists(manifestPath))
                 {
                     string script = string.Format(
-                        "$ErrorActionPreference = 'SilentlyContinue'; " +
+                        "$ErrorActionPreference = 'Stop'; " +
                         "$pkg = Get-AppxPackage -Name '{0}' -ErrorAction SilentlyContinue; " +
                         "if ($pkg) {{ Remove-AppxPackage -Package $pkg.PackageFullName }}; " +
                         "Add-AppxPackage -Register '{1}' -ExternalLocation '{2}'",
-                        PackageName, manifestPath, targetInstallPath);
-
-                    ProcessStartInfo psi = new ProcessStartInfo
-                    {
-                        FileName = "powershell.exe",
-                        Arguments = string.Format("-NoProfile -ExecutionPolicy Bypass -Command \"{0}\"", script),
-                        CreateNoWindow = true,
-                        UseShellExecute = false
-                    };
-                    using (Process proc = Process.Start(psi))
-                    {
-                        proc.WaitForExit();
-                    }
+                        PackageName,
+                        manifestPath.Replace("'", "''"),
+                        targetInstallPath.Replace("'", "''"));
+                    RunPowerShell(script, out sparseError);
                 }
-                catch { }
+                else
+                {
+                    sparseError = "AppxManifest.xml is missing from the package.";
+                }
+
+                if (!string.IsNullOrEmpty(sparseError))
+                {
+                    if (!registerClassic)
+                    {
+                        throw new InvalidOperationException(
+                            "Windows could not register the modern context menu. " +
+                            "This usually needs Developer Mode or sideloading enabled in Windows Settings. " +
+                            "Details: " + sparseError);
+                    }
+                    installWarning = "The modern Windows 11 menu could not be registered " +
+                        "(it may need Developer Mode enabled), so Veqlo Quick was added to the classic " +
+                        "right-click menu instead: right-click an image and choose \"Show more options\".";
+                }
             }
 
-            UpdateStatus("Registering classic Explorer context menu...");
-            string appExe = System.IO.Path.Combine(targetInstallPath, "VeqloQuick.exe");
-            RegisterClassicMenu(targetInstallPath, appExe);
+            if (registerClassic)
+            {
+                UpdateStatus("Registering classic Explorer context menu...");
+                string appExe = System.IO.Path.Combine(targetInstallPath, "VeqloQuick.exe");
+                RegisterClassicMenu(targetInstallPath, appExe);
+            }
 
             UpdateStatus("Registering Windows Uninstaller...");
             RegisterUninstallKey(targetInstallPath, uninstaller);
@@ -1045,40 +1118,108 @@ namespace VeqloQuickSetup
             Thread.Sleep(400);
         }
 
-        private void ExecuteUninstall()
+        private void StopRunningInstances()
         {
             UpdateStatus("Stopping running instances...");
-            foreach (Process p in Process.GetProcessesByName("VeqloQuick"))
+            foreach (Process proc in Process.GetProcessesByName("VeqloQuick"))
             {
-                try { p.Kill(); p.WaitForExit(1000); } catch { }
+                try
+                {
+                    proc.Kill();
+                    proc.WaitForExit(1500);
+                }
+                catch { }
+                finally { proc.Dispose(); }
             }
+        }
 
-            UpdateStatus("Unregistering modern package...");
+        // Runs a PowerShell script via -EncodedCommand so paths with spaces or
+        // quotes cannot break (or inject into) the command. Returns false and
+        // a short error message when PowerShell reports failure.
+        private bool RunPowerShell(string script, out string error)
+        {
+            error = null;
             try
             {
-                string script = string.Format(
-                    "$pkg = Get-AppxPackage -Name '{0}' -ErrorAction SilentlyContinue; " +
-                    "if ($pkg) {{ Remove-AppxPackage -Package $pkg.PackageFullName }}",
-                    PackageName);
-
+                string encoded = Convert.ToBase64String(
+                    System.Text.Encoding.Unicode.GetBytes(script));
                 ProcessStartInfo psi = new ProcessStartInfo
                 {
                     FileName = "powershell.exe",
-                    Arguments = string.Format("-NoProfile -ExecutionPolicy Bypass -Command \"{0}\"", script),
+                    Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded,
                     CreateNoWindow = true,
-                    UseShellExecute = false
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
                 };
                 using (Process proc = Process.Start(psi))
                 {
-                    proc.WaitForExit();
+                    string stderr = proc.StandardError.ReadToEnd();
+                    proc.StandardOutput.ReadToEnd();
+                    if (!proc.WaitForExit(60000))
+                    {
+                        try { proc.Kill(); } catch { }
+                        error = "PowerShell timed out.";
+                        return false;
+                    }
+                    if (proc.ExitCode != 0)
+                    {
+                        error = string.IsNullOrEmpty(stderr)
+                            ? "PowerShell exited with code " + proc.ExitCode + "."
+                            : TrimError(stderr);
+                        return false;
+                    }
                 }
+                return true;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        private static string TrimError(string text)
+        {
+            string trimmed = text.Trim();
+            if (trimmed.Length > 300) trimmed = trimmed.Substring(0, 300) + "…";
+            return trimmed;
+        }
+
+        private void ExecuteUninstall()
+        {
+            // Safety: never recursively delete a drive root or a folder that
+            // does not look like a Veqlo Quick installation.
+            string root = System.IO.Path.GetPathRoot(targetInstallPath);
+            bool looksLikeInstall =
+                File.Exists(System.IO.Path.Combine(targetInstallPath, "VeqloQuick.exe")) ||
+                File.Exists(System.IO.Path.Combine(targetInstallPath, "VeqloQuickSetup.exe")) ||
+                !Directory.Exists(targetInstallPath);
+            if (string.IsNullOrEmpty(targetInstallPath) ||
+                targetInstallPath.TrimEnd('\\').Equals(root.TrimEnd('\\'),
+                    StringComparison.OrdinalIgnoreCase) ||
+                !looksLikeInstall)
+            {
+                throw new InvalidOperationException(
+                    "Could not find the Veqlo Quick installation folder, so nothing was deleted. " +
+                    "Looked in: " + targetInstallPath);
+            }
+
+            StopRunningInstances();
+
+            UpdateStatus("Unregistering modern package...");
+            string script = string.Format(
+                "$pkg = Get-AppxPackage -Name '{0}' -ErrorAction SilentlyContinue; " +
+                "if ($pkg) {{ Remove-AppxPackage -Package $pkg.PackageFullName }}",
+                PackageName);
+            string psError;
+            RunPowerShell(script, out psError);
 
             UpdateStatus("Removing registry keys...");
             UnregisterClassicMenu();
 
-            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall", true))
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall", true))
             {
                 if (key != null) key.DeleteSubKeyTree("VeqloQuick", false);
             }
@@ -1092,11 +1233,26 @@ namespace VeqloQuickSetup
                 }
                 catch
                 {
-                    string cleanupBat = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "veqlo_cleanup.bat");
+                    // The uninstaller itself lives in that folder, so a small
+                    // helper finishes the job after we exit. Bounded retries.
+                    string cleanupBat = System.IO.Path.Combine(
+                        System.IO.Path.GetTempPath(),
+                        "veqlo_cleanup_" + Guid.NewGuid().ToString("N") + ".bat");
+                    string escapedPath = targetInstallPath.Replace("%", "%%");
                     string batContent = string.Format(
-                        "@echo off\r\ntimeout /t 2 /nobreak > nul\r\n:retry\r\nrd /s /q \"{0}\" 2>nul\r\nif exist \"{0}\" (\r\n  timeout /t 1 /nobreak > nul\r\n  goto retry\r\n)\r\ndel \"%~f0\"\r\n", targetInstallPath);
+                        "@echo off\r\n" +
+                        "set /a tries=0\r\n" +
+                        ":retry\r\n" +
+                        "timeout /t 2 /nobreak > nul\r\n" +
+                        "rd /s /q \"{0}\" 2>nul\r\n" +
+                        "if not exist \"{0}\" goto done\r\n" +
+                        "set /a tries+=1\r\n" +
+                        "if %tries% LSS 30 goto retry\r\n" +
+                        ":done\r\n" +
+                        "del \"%~f0\"\r\n", escapedPath);
                     File.WriteAllText(cleanupBat, batContent);
-                    Process.Start(new ProcessStartInfo("cmd.exe", string.Format("/c \"{0}\"", cleanupBat))
+                    Process.Start(new ProcessStartInfo("cmd.exe",
+                        string.Format("/c \"{0}\"", cleanupBat))
                     {
                         CreateNoWindow = true,
                         UseShellExecute = false
@@ -1111,33 +1267,57 @@ namespace VeqloQuickSetup
 
         private void DeployPayload(string destDir)
         {
-            // 1. Check embedded resource
+            // 1. Embedded payload (the normal case for the standalone setup).
             Assembly asm = Assembly.GetExecutingAssembly();
             using (Stream resStream = asm.GetManifestResourceStream("VeqloQuickPayload"))
             {
                 if (resStream != null)
                 {
+                    string destFull = System.IO.Path.GetFullPath(destDir)
+                        .TrimEnd(System.IO.Path.DirectorySeparatorChar) +
+                        System.IO.Path.DirectorySeparatorChar;
                     using (ZipArchive zip = new ZipArchive(resStream))
                     {
-                        zip.ExtractToDirectory(destDir);
+                        foreach (ZipArchiveEntry entry in zip.Entries)
+                        {
+                            if (string.IsNullOrEmpty(entry.Name)) continue; // folder
+                            string destPath = System.IO.Path.GetFullPath(
+                                System.IO.Path.Combine(destDir, entry.FullName));
+                            // Never write outside the install folder.
+                            if (!destPath.StartsWith(destFull, StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destPath));
+                            // Overwrite: reinstalling/upgrading must work.
+                            entry.ExtractToFile(destPath, true);
+                        }
                     }
                     return;
                 }
             }
 
-            // 2. Fallback: adjacent package folder
+            // 2. Fallback: adjacent package folder (developer builds).
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string pkgDir = System.IO.Path.Combine(baseDir, "package");
             if (!Directory.Exists(pkgDir))
             {
-                pkgDir = System.IO.Path.Combine(Directory.GetParent(baseDir).FullName, "package");
+                DirectoryInfo parent = Directory.GetParent(baseDir.TrimEnd('\\'));
+                if (parent != null)
+                    pkgDir = System.IO.Path.Combine(parent.FullName, "package");
             }
+            if (!Directory.Exists(pkgDir))
+                throw new InvalidOperationException(
+                    "Could not find the Veqlo Quick package files to install.");
 
-            string[] files = new string[] { "VeqloQuick.exe", "VeqloQuickShell.dll", "AppxManifest.xml", "cwebp.exe", "dwebp.exe" };
+            string[] files = new string[]
+            {
+                "VeqloQuick.exe", "VeqloQuickShell.dll", "AppxManifest.xml",
+                "cwebp.exe", "dwebp.exe"
+            };
             foreach (string f in files)
             {
-                string s = System.IO.Path.Combine(pkgDir, f);
-                if (File.Exists(s)) File.Copy(s, System.IO.Path.Combine(destDir, f), true);
+                string source = System.IO.Path.Combine(pkgDir, f);
+                if (File.Exists(source))
+                    File.Copy(source, System.IO.Path.Combine(destDir, f), true);
             }
 
             string srcAssets = System.IO.Path.Combine(pkgDir, "Assets");
@@ -1147,7 +1327,8 @@ namespace VeqloQuickSetup
                 Directory.CreateDirectory(dstAssets);
                 foreach (string f in Directory.GetFiles(srcAssets))
                 {
-                    File.Copy(f, System.IO.Path.Combine(dstAssets, System.IO.Path.GetFileName(f)), true);
+                    File.Copy(f, System.IO.Path.Combine(dstAssets,
+                        System.IO.Path.GetFileName(f)), true);
                 }
             }
         }
@@ -1164,6 +1345,7 @@ namespace VeqloQuickSetup
                     @"Software\Classes\SystemFileAssociations\.png\shell\VeqloQuick",
                     @"Software\Classes\SystemFileAssociations\.webp\shell\VeqloQuick",
                     @"Software\Classes\SystemFileAssociations\.bmp\shell\VeqloQuick",
+                    @"Software\Classes\SystemFileAssociations\.tif\shell\VeqloQuick",
                     @"Software\Classes\SystemFileAssociations\.tiff\shell\VeqloQuick",
                     @"Software\Classes\SystemFileAssociations\.ico\shell\VeqloQuick"
                 };
@@ -1230,6 +1412,7 @@ namespace VeqloQuickSetup
                     @"Software\Classes\SystemFileAssociations\.png\shell",
                     @"Software\Classes\SystemFileAssociations\.webp\shell",
                     @"Software\Classes\SystemFileAssociations\.bmp\shell",
+                    @"Software\Classes\SystemFileAssociations\.tif\shell",
                     @"Software\Classes\SystemFileAssociations\.tiff\shell",
                     @"Software\Classes\SystemFileAssociations\.ico\shell"
                 };
@@ -1259,14 +1442,113 @@ namespace VeqloQuickSetup
                     uninstallRoot.SetValue("DisplayIcon", string.Format("\"{0}\",0", System.IO.Path.Combine(installDir, "VeqloQuick.exe")));
                     uninstallRoot.SetValue("NoModify", 1, RegistryValueKind.DWord);
                     uninstallRoot.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-                    uninstallRoot.SetValue("EstimatedSize", 2500, RegistryValueKind.DWord);
+                    uninstallRoot.SetValue("URLInfoAbout", "https://veqlo.me");
+                    uninstallRoot.SetValue("HelpLink", "https://veqlo.me");
+                    uninstallRoot.SetValue("EstimatedSize",
+                        EstimateInstalledSizeKb(installDir), RegistryValueKind.DWord);
                 }
             }
+        }
+
+        private static int EstimateInstalledSizeKb(string installDir)
+        {
+            try
+            {
+                long total = 0;
+                foreach (string file in Directory.GetFiles(installDir, "*",
+                    SearchOption.AllDirectories))
+                {
+                    total += new FileInfo(file).Length;
+                }
+                return (int)Math.Max(1, total / 1024);
+            }
+            catch { return 2500; }
         }
 
         private Button CreateStyledButton(string text, bool isPrimary)
         {
             return isPrimary ? SetupTheme.CreatePrimaryButton(text) : SetupTheme.CreateSecondaryButton(text);
+        }
+    }
+
+
+    // Modern Windows folder picker (IFileOpenDialog + FOS_PICKFOLDERS).
+    public static class SetupFolderPicker
+    {
+        [ComImport]
+        [Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
+        private class FileOpenDialogClass { }
+
+        [ComImport]
+        [Guid("42F85136-DB7E-439C-85F1-E4075D135FC8")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IFileOpenDialog
+        {
+            [PreserveSig] int Show(IntPtr hwndOwner);
+            void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+            void SetFileTypeIndex(uint iFileType);
+            void GetFileTypeIndex(out uint piFileType);
+            void Advise(IntPtr pfde, out uint pdwCookie);
+            void Unadvise(uint dwCookie);
+            void SetOptions(uint fos);
+            void GetOptions(out uint pfos);
+            void SetDefaultFolder(IShellItem psi);
+            void SetFolder(IShellItem psi);
+            void GetFolder(out IShellItem ppsi);
+            void GetCurrentSelection(out IShellItem ppsi);
+            void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+            void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+            void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+            void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+            void GetResult(out IShellItem ppsi);
+            void AddPlace(IShellItem psi, int fdap);
+            void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
+            void Close(int hr);
+            void SetClientGuid(ref Guid guid);
+            void ClearClientData();
+            void SetFilter(IntPtr pFilter);
+            void GetResults(out IntPtr ppenum);
+            void GetSelectedItems(out IntPtr ppsai);
+        }
+
+        [ComImport]
+        [Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellItem
+        {
+            void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+            void GetParent(out IShellItem ppsi);
+            void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+            void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+            void Compare(IShellItem psi, uint hint, out int piOrder);
+        }
+
+        public static string PickFolder(Window owner, string title)
+        {
+            IFileOpenDialog dialog = null;
+            IShellItem result = null;
+            try
+            {
+                dialog = (IFileOpenDialog)new FileOpenDialogClass();
+                dialog.SetOptions(0x00000020 | 0x00000040 | 0x00000800);
+                if (!string.IsNullOrEmpty(title)) dialog.SetTitle(title);
+                dialog.SetOkButtonLabel("Select folder");
+                IntPtr hwnd = owner != null
+                    ? new WindowInteropHelper(owner).Handle : IntPtr.Zero;
+                if (dialog.Show(hwnd) != 0) return null;
+                dialog.GetResult(out result);
+                if (result == null) return null;
+                string path;
+                result.GetDisplayName(0x80058000, out path);
+                return path;
+            }
+            catch { return null; }
+            finally
+            {
+                if (result != null) Marshal.ReleaseComObject(result);
+                if (dialog != null) Marshal.ReleaseComObject(dialog);
+            }
         }
     }
 

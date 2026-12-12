@@ -105,3 +105,14 @@ This roadmap is deliberately incremental. The priority is a reliable, polished f
 - No subscription or payment system.
 - No permanent heavy background service.
 - No implementation of every future menu action.
+
+## Phase 7 — v1.2 quality pass (done)
+- [x] Full functional audit of engine, windows, shell extension and installer; fix every bug found.
+- [x] Apple-inspired UI redesign across all windows and the installer, centralized in `WpfTheme.cs`.
+- [x] Real batch progress, cancellation and partial-success reporting.
+- [x] PNG palette quantization, EXIF orientation, GPS parsing, honest size estimates.
+- [x] Headless CLI mode, remembered choices, thumbnails, drag & drop.
+- [x] Real Windows CI (build + engine/COM/CLI tests), repo hygiene, proper README.
+- [ ] Code-sign the installer and publish releases from CI artifacts.
+- [ ] Decide and add a license.
+- [ ] Verify the modern Windows 11 menu on a clean machine without Developer Mode.
