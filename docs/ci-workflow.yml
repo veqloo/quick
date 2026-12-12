@@ -1,0 +1,50 @@
+# Move this file to .github/workflows/ci.yml to enable CI.
+# It lives here because the GitHub integration used to open the
+# v1.2 PR does not have permission to write workflow files.
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build app, shell extension, tests and installer
+        shell: pwsh
+        run: ./scripts/build.ps1
+
+      - name: Run engine test suite
+        shell: pwsh
+        run: |
+          ./tests/ComprehensiveEngineTests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Engine tests failed with exit code $LASTEXITCODE" }
+
+      - name: Run COM shell extension test
+        shell: pwsh
+        run: |
+          ./tests/TestComInterface.exe ./package/VeqloQuickShell.dll
+          if ($LASTEXITCODE -ne 0) { throw "COM tests failed with exit code $LASTEXITCODE" }
+
+      - name: Headless CLI smoke test
+        shell: pwsh
+        run: ./tests/TestHeadlessCli.ps1
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VeqloQuickSetup
+          path: VeqloQuickSetup.exe
+          if-no-files-found: error

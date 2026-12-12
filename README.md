@@ -101,6 +101,8 @@ Run the tests:
 
 CI (GitHub Actions, Windows) builds everything and runs the same tests on
 every push and pull request, and uploads the installer as an artifact.
+(The workflow definition is in `docs/ci-workflow.yml`; move it to
+`.github/workflows/ci.yml` to enable it.)
 
 ## How it works
 
