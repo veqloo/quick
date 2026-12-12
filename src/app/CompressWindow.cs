@@ -1,740 +1,352 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using ShapePath = System.Windows.Shapes.Path;
+using System.Windows.Controls.Primitives;
 
 namespace VeqloQuick
 {
-    public class CompressWindow : Window
+    public class CompressWindow : QuickWindow
     {
-        private List<string> inputFiles;
-        private ImageInfo primaryInfo;
-        private int selectedQuality = 75;
-        private bool stripMetadata = true;
-        private bool isTargetSizeMode = false;
-        private long targetSizeBytes = 500 * 1024; // 500 KB default
-        private string customOutputDir = null;
+        private int _selectedQuality;
+        private bool _stripMetadata;
+        private bool _targetSizeMode;
+        private long _targetSizeBytes;
+        private bool _settingsLoaded;
 
-        private Grid rootGrid;
-        private StackPanel contentStack;
-        private Button btnPrimary;
-        private Button btnSecondary;
-        private Button btnTertiary;
-        private TextBlock qualityLabel;
-        private ModernSliderControl qualitySlider;
-        private TextBlock txtSavingsEstimate;
-        private TextBox txtTargetKB;
+        private int _batchQuality;
+        private bool _batchStripMetadata;
+        private bool _batchTargetSizeMode;
+        private long _batchTargetSizeBytes;
+        private string _batchOutputDir;
+        private long _batchOriginalTotal;
+        private long _batchCompressedTotal;
 
-        private List<string> createdFiles = new List<string>();
-        private long originalTotalBytes = 0;
-        private long compressedTotalBytes = 0;
-        private string errorMessage = "";
-        private List<Border> presetCards = new List<Border>();
+        private Border _presetSegmented;
+        private ModernSliderControl _qualitySlider;
+        private TextBlock _qualityLabel;
+        private ToggleButton _targetSwitch;
+        private TextBox _targetKbBox;
+        private TextBlock _estimateLabel;
+        private TextBlock _targetError;
+
+        private static readonly int[] PresetQualities = new int[] { 90, 75, 50 };
 
         public CompressWindow(List<string> files)
+            : base(files, "Compress", "Same image, smaller file. The original stays untouched.",
+                LucideIcons.Compress, "Compress", "Compressing")
         {
-            this.inputFiles = (files != null && files.Count > 0) ? files : new List<string>();
-            this.Title = "Veqlo Quick — Compress";
-            this.Width = 540;
-            this.Height = 490;
-            WpfTheme.ApplyToWindow(this);
-
-            InspectFiles();
-            BuildWindowLayout();
-            ShowOptionsState();
         }
 
-        private void InspectFiles()
+        protected override void BuildOptions(StackPanel stack)
         {
-            if (inputFiles == null || inputFiles.Count == 0)
+            if (!_settingsLoaded)
             {
-                errorMessage = "No image files provided.";
-                return;
+                _settingsLoaded = true;
+                _selectedQuality = UserSettings.GetInt("CompressQuality", 75, 15, 95);
+                _stripMetadata = UserSettings.GetBool("CompressStripMetadata", true);
+                _targetSizeMode = UserSettings.GetBool("CompressTargetMode", false);
+                _targetSizeBytes = UserSettings.GetInt("CompressTargetKb", 500, 1, 102400) * 1024L;
             }
 
-            try
-            {
-                primaryInfo = ImageEngine.Inspect(inputFiles[0]);
-                originalTotalBytes = 0;
-                foreach (string f in inputFiles)
+            stack.Children.Add(WpfTheme.CreateSectionLabel("How small?"));
+
+            _presetSegmented = WpfTheme.CreateSegmentedControl(
+                new string[] { "Light", "Balanced", "Maximum" },
+                PresetIndexForQuality(_selectedQuality),
+                delegate(int index)
                 {
-                    if (File.Exists(f)) originalTotalBytes += new FileInfo(f).Length;
-                }
-            }
-            catch (Exception ex)
+                    _selectedQuality = PresetQualities[index];
+                    if (_qualitySlider != null) _qualitySlider.Value = _selectedQuality;
+                    if (_qualityLabel != null) _qualityLabel.Text = _selectedQuality + "%";
+                    RequestSizeEstimate();
+                });
+            _presetSegmented.Margin = new Thickness(0, 0, 0, 16);
+            stack.Children.Add(_presetSegmented);
+
+            Border optionsCard = WpfTheme.CreateCard();
+            StackPanel options = new StackPanel();
+
+            Grid qualityRow = new Grid();
+            qualityRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            qualityRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            TextBlock qualityTitle = new TextBlock
             {
-                errorMessage = ex.Message;
-            }
-        }
-
-        private void BuildWindowLayout()
-        {
-            rootGrid = new Grid { Margin = new Thickness(24) };
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // 0: Header
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // 1: Content
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // 2: Footer
-
-            // --- 0: HEADER ---
-            StackPanel headerStack = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
-
-            StackPanel titleRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
-            ShapePath icon = LucideIcons.CreatePath(LucideIcons.Compress, WpfTheme.BrushAccent, 18);
-            icon.Margin = new Thickness(0, 2, 8, 0);
-            titleRow.Children.Add(icon);
-
-            string titleStr = (inputFiles.Count > 1)
-                ? string.Format("Compress {0} images", inputFiles.Count)
-                : "Compress image";
-
-            TextBlock title = new TextBlock
-            {
-                Text = titleStr,
-                FontSize = 16,
-                FontWeight = FontWeights.SemiBold,
-                FontFamily = WpfTheme.FontDisplay,
-                Foreground = WpfTheme.BrushTextPrimary
-            };
-            titleRow.Children.Add(title);
-            headerStack.Children.Add(titleRow);
-
-            TextBlock subtitle = new TextBlock
-            {
-                Text = "Optimize image encoding, adjust quality factor, and eliminate metadata overhead.",
-                FontSize = 12,
-                Foreground = WpfTheme.BrushTextSecondary
-            };
-            headerStack.Children.Add(subtitle);
-
-            Grid.SetRow(headerStack, 0);
-            rootGrid.Children.Add(headerStack);
-
-            // --- 1: CONTENT STACK ---
-            contentStack = new StackPanel();
-            Grid.SetRow(contentStack, 1);
-            rootGrid.Children.Add(contentStack);
-
-            // --- 2: FOOTER BUTTONS ---
-            Grid footerGrid = new Grid { Margin = new Thickness(0, 16, 0, 0) };
-            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            btnTertiary = CreateStyledButton("Open Folder", false);
-            btnTertiary.Visibility = Visibility.Collapsed;
-            Grid.SetColumn(btnTertiary, 0);
-            footerGrid.Children.Add(btnTertiary);
-
-            StackPanel rightButtons = new StackPanel { Orientation = Orientation.Horizontal };
-
-            btnSecondary = CreateStyledButton("Cancel", false);
-            btnSecondary.Margin = new Thickness(0, 0, 10, 0);
-            btnSecondary.Click += (s, e) => this.Close();
-            rightButtons.Children.Add(btnSecondary);
-
-            btnPrimary = CreateStyledButton("Compress", true);
-            btnPrimary.Click += (s, e) => OnCompressClick();
-            rightButtons.Children.Add(btnPrimary);
-
-            Grid.SetColumn(rightButtons, 2);
-            footerGrid.Children.Add(rightButtons);
-
-            Grid.SetRow(footerGrid, 2);
-            rootGrid.Children.Add(footerGrid);
-
-            this.Content = rootGrid;
-        }
-
-        private void ShowOptionsState()
-        {
-            contentStack.Children.Clear();
-
-            // 1. File Summary Bar
-            Border fileBar = new Border
-            {
-                Background = WpfTheme.BrushSurface,
-                BorderBrush = WpfTheme.BrushBorder,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 14)
-            };
-
-            string fileDesc;
-            if (inputFiles.Count > 1)
-            {
-                fileDesc = string.Format("{0} images selected  •  {1} total size",
-                    inputFiles.Count, ImageEngine.FormatBytes(originalTotalBytes));
-            }
-            else if (primaryInfo != null)
-            {
-                fileDesc = string.Format("{0}  •  {1}  •  {2} × {3} px  •  {4}",
-                    primaryInfo.FileName,
-                    primaryInfo.FormatName,
-                    primaryInfo.Width,
-                    primaryInfo.Height,
-                    ImageEngine.FormatBytes(originalTotalBytes));
-            }
-            else
-            {
-                fileDesc = "No image selected";
-            }
-
-            TextBlock txtFile = new TextBlock
-            {
-                Text = fileDesc,
-                FontSize = 12,
-                FontWeight = FontWeights.Medium,
+                Text = "Quality",
+                FontSize = WpfTheme.FontSizeBody,
                 Foreground = WpfTheme.BrushTextPrimary,
-                TextTrimming = TextTrimming.CharacterEllipsis
+                VerticalAlignment = VerticalAlignment.Center
             };
-            fileBar.Child = txtFile;
-            contentStack.Children.Add(fileBar);
+            Grid.SetColumn(qualityTitle, 0);
+            qualityRow.Children.Add(qualityTitle);
 
-            // 2. Preset Cards (Balanced, Maximum, Light, Target Size)
-            TextBlock presetTitle = new TextBlock
+            _qualityLabel = new TextBlock
             {
-                Text = "COMPRESSION PRESET",
-                FontSize = 11,
+                Text = _selectedQuality + "%",
+                FontSize = WpfTheme.FontSizeBody,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = WpfTheme.BrushTextSecondary,
-                Margin = new Thickness(0, 0, 0, 8)
-            };
-            contentStack.Children.Add(presetTitle);
-
-            presetCards.Clear();
-            Grid presetGrid = new Grid { Margin = new Thickness(0, 0, 0, 14) };
-            presetGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            presetGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-            presetGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            presetGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-            presetGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            Border cardBalanced = CreatePresetCard("Balanced", "75% quality", "Optimal web & storage", 75, false);
-            Grid.SetColumn(cardBalanced, 0);
-            presetGrid.Children.Add(cardBalanced);
-            presetCards.Add(cardBalanced);
-
-            Border cardMax = CreatePresetCard("Maximum", "50% quality", "Smallest file size", 50, false);
-            Grid.SetColumn(cardMax, 2);
-            presetGrid.Children.Add(cardMax);
-            presetCards.Add(cardMax);
-
-            Border cardLight = CreatePresetCard("Light", "90% quality", "Preserve fine detail", 90, false);
-            Grid.SetColumn(cardLight, 4);
-            presetGrid.Children.Add(cardLight);
-            presetCards.Add(cardLight);
-
-            contentStack.Children.Add(presetGrid);
-
-            // 3. Fine Tuning & Settings Card
-            Border optCard = new Border
-            {
-                Background = WpfTheme.BrushSurface,
-                BorderBrush = WpfTheme.BrushBorder,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(12, 10, 12, 10),
-                Margin = new Thickness(0, 0, 0, 6)
-            };
-
-            StackPanel optStack = new StackPanel();
-
-            // Quality Slider Row
-            Grid qualGrid = new Grid { Margin = new Thickness(0, 0, 0, 10) };
-            qualGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-            qualGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            qualGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(45) });
-
-            TextBlock qTitle = new TextBlock
-            {
-                Text = "Fine-tune quality",
-                FontSize = 11,
                 Foreground = WpfTheme.BrushTextSecondary,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(qTitle, 0);
-            qualGrid.Children.Add(qTitle);
+            Grid.SetColumn(_qualityLabel, 1);
+            qualityRow.Children.Add(_qualityLabel);
+            options.Children.Add(qualityRow);
 
-            qualitySlider = new ModernSliderControl
+            _qualitySlider = new ModernSliderControl
             {
                 Minimum = 15,
                 Maximum = 95,
-                Value = selectedQuality,
-                VerticalAlignment = VerticalAlignment.Center
+                Value = _selectedQuality,
+                Margin = new Thickness(0, 4, 0, 0)
             };
-            qualitySlider.ValueChanged += (s, val) =>
+            AutomationProperties.SetName(_qualitySlider, "Quality");
+            _qualitySlider.ValueChanged += delegate(object sender, double value)
             {
-                selectedQuality = (int)val;
-                if (qualityLabel != null) qualityLabel.Text = selectedQuality + "%";
-                UpdateSavingsEstimate();
+                _selectedQuality = (int)Math.Round(value);
+                _qualityLabel.Text = _selectedQuality + "%";
+                WpfTheme.SetSegmentedIndex(_presetSegmented,
+                    PresetIndexForQuality(_selectedQuality));
+                RequestSizeEstimate();
             };
-            Grid.SetColumn(qualitySlider, 1);
-            qualGrid.Children.Add(qualitySlider);
+            options.Children.Add(_qualitySlider);
+            options.Children.Add(WpfTheme.CreateCaption(
+                "Lower quality means a smaller file. Balanced is right for most photos."));
 
-            qualityLabel = new TextBlock
+            options.Children.Add(Divider());
+
+            ToggleButton stripSwitch;
+            Grid stripRow = WpfTheme.CreateSwitchRow(
+                "Remove camera & location data",
+                "Strips EXIF and GPS metadata. Recommended before sharing.",
+                _stripMetadata, out stripSwitch);
+            stripSwitch.Click += delegate
             {
-                Text = selectedQuality + "%",
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = WpfTheme.BrushTextPrimary,
-                TextAlignment = TextAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center
+                _stripMetadata = stripSwitch.IsChecked == true;
             };
-            Grid.SetColumn(qualityLabel, 2);
-            qualGrid.Children.Add(qualityLabel);
-            optStack.Children.Add(qualGrid);
+            options.Children.Add(stripRow);
 
-            // Strip Metadata Checkbox
-            CheckBox chkMeta = WpfTheme.CreateCheckBox("Strip EXIF camera & GPS metadata (recommended for privacy & extra savings)", stripMetadata);
-            chkMeta.Margin = new Thickness(0, 0, 0, 8);
-            chkMeta.Checked += (s, e) => stripMetadata = true;
-            chkMeta.Unchecked += (s, e) => stripMetadata = false;
-            optStack.Children.Add(chkMeta);
+            options.Children.Add(Divider());
 
-            // Target max size row (optional ceiling)
-            Grid targetSizeGrid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-            targetSizeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            targetSizeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            CheckBox chkTarget = WpfTheme.CreateCheckBox("Enforce max file size ceiling (KB):", isTargetSizeMode);
-            chkTarget.VerticalAlignment = VerticalAlignment.Center;
-            chkTarget.Checked += (s, e) => { isTargetSizeMode = true; txtTargetKB.IsEnabled = true; };
-            chkTarget.Unchecked += (s, e) => { isTargetSizeMode = false; txtTargetKB.IsEnabled = false; };
-            Grid.SetColumn(chkTarget, 0);
-            targetSizeGrid.Children.Add(chkTarget);
-
-            txtTargetKB = WpfTheme.CreateTextBox((targetSizeBytes / 1024).ToString());
-            txtTargetKB.Width = 70;
-            txtTargetKB.Height = 26;
-            txtTargetKB.IsEnabled = false;
-            txtTargetKB.VerticalAlignment = VerticalAlignment.Center;
-            txtTargetKB.TextChanged += (s, e) =>
+            ToggleButton targetSwitch;
+            Grid targetRow = WpfTheme.CreateSwitchRow(
+                "Fit under a size limit",
+                "Veqlo Quick finds the best quality that fits.",
+                _targetSizeMode, out targetSwitch);
+            _targetSwitch = targetSwitch;
+            _targetSwitch.Click += delegate
             {
-                long val;
-                if (long.TryParse(txtTargetKB.Text.Trim(), out val) && val > 0)
-                {
-                    targetSizeBytes = val * 1024;
-                }
+                _targetSizeMode = _targetSwitch.IsChecked == true;
+                UpdateTargetControls();
+                RequestSizeEstimate();
             };
-            Grid.SetColumn(txtTargetKB, 1);
-            targetSizeGrid.Children.Add(txtTargetKB);
-            optStack.Children.Add(targetSizeGrid);
+            options.Children.Add(targetRow);
 
-            // Output Folder Row
-            Grid outGrid = new Grid();
-            outGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-            outGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            outGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid targetInputRow = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+            targetInputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            targetInputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            TextBlock outLabel = new TextBlock
+            _targetKbBox = WpfTheme.CreateTextBox((_targetSizeBytes / 1024).ToString());
+            _targetKbBox.Width = 110;
+            _targetKbBox.TextAlignment = TextAlignment.Right;
+            AutomationProperties.SetName(_targetKbBox, "Maximum size in kilobytes");
+            _targetKbBox.TextChanged += delegate { UpdateTargetControls(); };
+            Grid.SetColumn(_targetKbBox, 0);
+            targetInputRow.Children.Add(_targetKbBox);
+
+            TextBlock kbLabel = new TextBlock
             {
-                Text = "Destination",
-                FontSize = 11,
+                Text = "KB maximum per image",
+                FontSize = WpfTheme.FontSizeBody,
                 Foreground = WpfTheme.BrushTextSecondary,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(outLabel, 0);
-            outGrid.Children.Add(outLabel);
-
-            TextBlock outPathText = new TextBlock
-            {
-                Text = string.IsNullOrEmpty(customOutputDir) ? "Same directory as source" : customOutputDir,
-                FontSize = 11,
-                Foreground = WpfTheme.BrushTextPrimary,
-                TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 8, 0)
+                Margin = new Thickness(10, 0, 0, 0)
             };
-            Grid.SetColumn(outPathText, 1);
-            outGrid.Children.Add(outPathText);
+            Grid.SetColumn(kbLabel, 1);
+            targetInputRow.Children.Add(kbLabel);
+            options.Children.Add(targetInputRow);
 
-            Button btnChooseDir = WpfTheme.CreateSecondaryButton("Browse...");
-            btnChooseDir.Height = 26;
-            btnChooseDir.Padding = new Thickness(10, 0, 10, 0);
-            btnChooseDir.Click += (s, e) =>
+            _targetError = new TextBlock
             {
-                using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
-                {
-                    dlg.Description = "Select destination folder for compressed images";
-                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                    {
-                        customOutputDir = dlg.SelectedPath;
-                        outPathText.Text = customOutputDir;
-                    }
-                }
+                FontSize = WpfTheme.FontSizeCaption,
+                Foreground = WpfTheme.BrushError,
+                Margin = new Thickness(2, 8, 0, 0),
+                Visibility = Visibility.Collapsed
             };
-            Grid.SetColumn(btnChooseDir, 2);
-            outGrid.Children.Add(btnChooseDir);
-            optStack.Children.Add(outGrid);
+            options.Children.Add(_targetError);
 
-            optCard.Child = optStack;
-            contentStack.Children.Add(optCard);
+            options.Children.Add(Divider());
+            options.Children.Add(CreateDestinationRow());
 
-            // Savings Projection Pill
-            txtSavingsEstimate = new TextBlock
+            optionsCard.Child = options;
+            stack.Children.Add(optionsCard);
+
+            _estimateLabel = new TextBlock
             {
-                FontSize = 11,
-                FontWeight = FontWeights.Medium,
-                Foreground = WpfTheme.BrushAccent,
-                Margin = new Thickness(2, 6, 0, 0)
-            };
-            contentStack.Children.Add(txtSavingsEstimate);
-
-            UpdatePresetCardVisuals();
-            UpdateSavingsEstimate();
-
-            btnPrimary.Content = "Compress";
-            btnPrimary.IsEnabled = true;
-            btnSecondary.Content = "Cancel";
-            btnSecondary.Visibility = Visibility.Visible;
-            btnTertiary.Visibility = Visibility.Collapsed;
-        }
-
-        private Border CreatePresetCard(string title, string rate, string desc, int qualityVal, bool isTarget)
-        {
-            Border card = new Border
-            {
-                Background = WpfTheme.BrushSurface,
-                BorderBrush = WpfTheme.BrushBorder,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 9, 12, 9),
-                Cursor = Cursors.Hand,
-                Tag = qualityVal
-            };
-
-            StackPanel stack = new StackPanel();
-
-            TextBlock t = new TextBlock
-            {
-                Text = title,
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = WpfTheme.BrushTextPrimary
-            };
-            stack.Children.Add(t);
-
-            TextBlock r = new TextBlock
-            {
-                Text = rate,
-                FontSize = 11,
-                FontWeight = FontWeights.Medium,
-                Foreground = WpfTheme.BrushAccent,
-                Margin = new Thickness(0, 2, 0, 0)
-            };
-            stack.Children.Add(r);
-
-            TextBlock d = new TextBlock
-            {
-                Text = desc,
-                FontSize = 10,
+                FontSize = WpfTheme.FontSizeCaption,
                 Foreground = WpfTheme.BrushTextSecondary,
-                Margin = new Thickness(0, 2, 0, 0)
+                Margin = new Thickness(2, 12, 0, 0)
             };
-            stack.Children.Add(d);
+            stack.Children.Add(_estimateLabel);
 
-            card.Child = stack;
-
-            card.MouseEnter += (s, e) =>
-            {
-                if ((int)card.Tag != selectedQuality)
-                {
-                    card.Background = WpfTheme.BrushSurfaceHover;
-                    card.BorderBrush = WpfTheme.BrushBorderHover;
-                }
-            };
-            card.MouseLeave += (s, e) =>
-            {
-                if ((int)card.Tag != selectedQuality)
-                {
-                    card.Background = WpfTheme.BrushSurface;
-                    card.BorderBrush = WpfTheme.BrushBorder;
-                }
-            };
-            card.MouseDown += (s, e) =>
-            {
-                selectedQuality = (int)card.Tag;
-                if (qualitySlider != null) qualitySlider.Value = selectedQuality;
-                UpdatePresetCardVisuals();
-                UpdateSavingsEstimate();
-            };
-
-            return card;
+            UpdateTargetControls();
+            RequestSizeEstimate();
         }
 
-        private void UpdatePresetCardVisuals()
+        private static int PresetIndexForQuality(int quality)
         {
-            foreach (Border card in presetCards)
+            for (int i = 0; i < PresetQualities.Length; i++)
             {
-                int q = (int)card.Tag;
-                if (q == selectedQuality)
-                {
-                    card.Background = WpfTheme.BrushSurfaceSelected;
-                    card.BorderBrush = WpfTheme.BrushBorderSelected;
-                    card.BorderThickness = new Thickness(1.5);
-                }
-                else
-                {
-                    card.Background = WpfTheme.BrushSurface;
-                    card.BorderBrush = WpfTheme.BrushBorder;
-                    card.BorderThickness = new Thickness(1);
-                }
+                if (PresetQualities[i] == quality) return i;
+            }
+            return -1;
+        }
+
+        private void UpdateTargetControls()
+        {
+            if (_targetKbBox == null) return;
+            _targetKbBox.IsEnabled = _targetSizeMode;
+            _targetKbBox.Opacity = _targetSizeMode ? 1.0 : 0.45;
+
+            if (!_targetSizeMode)
+            {
+                _targetError.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            long kb;
+            if (long.TryParse(_targetKbBox.Text.Trim(), out kb) && kb > 0 && kb <= 102400)
+            {
+                _targetSizeBytes = kb * 1024;
+                _targetError.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                _targetError.Text = "Enter a size between 1 and 102,400 KB.";
+                _targetError.Visibility = Visibility.Visible;
             }
         }
 
-        private void UpdateSavingsEstimate()
+        private void RequestSizeEstimate()
         {
-            if (txtSavingsEstimate == null) return;
+            if (PrimaryInfo == null || _estimateLabel == null) return;
 
-            // Project estimated size based on quality factor
-            double estRatio;
-            if (selectedQuality >= 85) estRatio = 0.55;
-            else if (selectedQuality >= 70) estRatio = 0.35;
-            else estRatio = 0.22;
+            if (_targetSizeMode)
+            {
+                _estimateLabel.Text = string.Format(
+                    "Each image will be compressed to fit under {0}, or you will be told if that is not possible.",
+                    ImageEngine.FormatBytes(_targetSizeBytes));
+                return;
+            }
 
-            long estBytes = (long)(originalTotalBytes * estRatio);
-            int estPct = (int)Math.Round((1.0 - estRatio) * 100);
+            int quality = _selectedQuality;
+            string firstFile = InputFiles[0];
+            ImageFormatType format = PrimaryInfo.Format;
+            long originalSize = PrimaryInfo.FileSizeBytes;
 
-            txtSavingsEstimate.Text = string.Format("Estimated output: ~{0} (approx. ~{1}% space reduction)",
-                ImageEngine.FormatBytes(estBytes), estPct);
+            RequestEstimate(_estimateLabel,
+                delegate
+                {
+                    return ImageEngine.EstimateEncodedSize(firstFile, format, quality, true);
+                },
+                delegate(long size)
+                {
+                    if (size >= originalSize)
+                        return "This image is already well optimized at this quality; " +
+                               "try a lower quality to make it smaller.";
+                    int saved = (int)Math.Round((1.0 - (double)size / originalSize) * 100);
+                    string name = InputFiles.Count > 1 ? "First image" : "Estimated size";
+                    return string.Format("{0}: about {1} (original {2}, about {3}% smaller)",
+                        name, ImageEngine.FormatBytes(size),
+                        ImageEngine.FormatBytes(originalSize), saved);
+                });
         }
 
-        private void OnCompressClick()
+        protected override bool ValidateOptions(out string error)
         {
-            contentStack.Children.Clear();
-            btnPrimary.IsEnabled = false;
-            btnSecondary.IsEnabled = false;
-
-            StackPanel progStack = new StackPanel { Margin = new Thickness(0, 30, 0, 0) };
-
-            TextBlock txtStatus = new TextBlock
+            error = null;
+            if (_targetSizeMode)
             {
-                Text = string.Format("Compressing {0} at {1}% quality...",
-                    inputFiles.Count > 1 ? inputFiles.Count + " images" : Path.GetFileName(inputFiles[0]),
-                    selectedQuality),
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = WpfTheme.BrushTextPrimary,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 16)
-            };
-            progStack.Children.Add(txtStatus);
-
-            ModernProgressBarControl pb = new ModernProgressBarControl
-            {
-                Width = 380,
-                Margin = new Thickness(0, 0, 0, 12),
-                Value = 70
-            };
-            progStack.Children.Add(pb);
-
-            contentStack.Children.Add(progStack);
-
-            createdFiles.Clear();
-            compressedTotalBytes = 0;
-            errorMessage = "";
-
-            ThreadPool.QueueUserWorkItem((state) =>
-            {
-                try
+                long kb;
+                if (!long.TryParse(_targetKbBox.Text.Trim(), out kb) || kb <= 0 || kb > 102400)
                 {
-                    foreach (string file in inputFiles)
-                    {
-                        long origSz, newSz;
-                        string outPath;
-                        if (isTargetSizeMode && targetSizeBytes > 0)
-                        {
-                            outPath = ImageEngine.CompressToTargetSize(file, targetSizeBytes, stripMetadata, out origSz, out newSz, customOutputDir);
-                        }
-                        else
-                        {
-                            outPath = ImageEngine.Compress(file, selectedQuality, stripMetadata, out origSz, out newSz, customOutputDir);
-                        }
-
-                        createdFiles.Add(outPath);
-                        compressedTotalBytes += newSz;
-                    }
-
-                    this.Dispatcher.Invoke((Action)delegate
-                    {
-                        ShowCompletedState();
-                    });
+                    error = "Enter a size limit between 1 and 102,400 KB.";
+                    return false;
                 }
-                catch (Exception ex)
-                {
-                    errorMessage = ex.Message;
-                    this.Dispatcher.Invoke((Action)delegate
-                    {
-                        ShowErrorState();
-                    });
-                }
-            });
+                _targetSizeBytes = kb * 1024;
+            }
+            if (PrimaryInfo != null && PrimaryInfo.Format == ImageFormatType.Ico)
+            {
+                error = "ICO files cannot be compressed further. Convert to PNG or WebP instead.";
+                return false;
+            }
+            return true;
         }
 
-        private void ShowCompletedState()
+        protected override void PrepareForBatch()
         {
-            contentStack.Children.Clear();
+            _batchQuality = _selectedQuality;
+            _batchStripMetadata = _stripMetadata;
+            _batchTargetSizeMode = _targetSizeMode;
+            _batchTargetSizeBytes = _targetSizeBytes;
+            _batchOutputDir = CustomOutputDir;
+            _batchOriginalTotal = 0;
+            _batchCompressedTotal = 0;
 
-            StackPanel compStack = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
-
-            Border iconCircle = new Border
-            {
-                Width = 44,
-                Height = 44,
-                CornerRadius = new CornerRadius(22),
-                Background = new SolidColorBrush(Color.FromArgb(30, 16, 185, 129)),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 12)
-            };
-            ShapePath chk = LucideIcons.CreatePath(LucideIcons.Check, WpfTheme.BrushSuccess, 22, 2.2);
-            iconCircle.Child = chk;
-            compStack.Children.Add(iconCircle);
-
-            TextBlock title = new TextBlock
-            {
-                Text = createdFiles.Count > 1 ? "Images Compressed Successfully" : "Image Compressed Successfully",
-                FontSize = 15,
-                FontWeight = FontWeights.SemiBold,
-                FontFamily = WpfTheme.FontDisplay,
-                Foreground = WpfTheme.BrushTextPrimary,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 6)
-            };
-            compStack.Children.Add(title);
-
-            long bytesSaved = Math.Max(0, originalTotalBytes - compressedTotalBytes);
-            double pctSaved = originalTotalBytes > 0 ? (double)bytesSaved / originalTotalBytes * 100.0 : 0;
-
-            Border resultCard = new Border
-            {
-                Background = WpfTheme.BrushSurface,
-                BorderBrush = WpfTheme.BrushBorder,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(12, 10, 12, 10),
-                Margin = new Thickness(0, 10, 0, 0)
-            };
-
-            StackPanel resStack = new StackPanel();
-
-            TextBlock saveText = new TextBlock
-            {
-                Text = string.Format("Saved {0:0.#}%  •  {1} reduced to {2}",
-                    pctSaved,
-                    ImageEngine.FormatBytes(originalTotalBytes),
-                    ImageEngine.FormatBytes(compressedTotalBytes)),
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = WpfTheme.BrushSuccess,
-                HorizontalAlignment = HorizontalAlignment.Center
-            };
-            resStack.Children.Add(saveText);
-
-            TextBlock fileInfoText = new TextBlock
-            {
-                Text = (createdFiles.Count == 1)
-                    ? Path.GetFileName(createdFiles[0])
-                    : string.Format("{0} files optimized successfully", createdFiles.Count),
-                FontSize = 11,
-                Foreground = WpfTheme.BrushTextSecondary,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 4, 0, 0)
-            };
-            resStack.Children.Add(fileInfoText);
-
-            resultCard.Child = resStack;
-            compStack.Children.Add(resultCard);
-
-            contentStack.Children.Add(compStack);
-
-            btnPrimary.Content = "Done";
-            btnPrimary.IsEnabled = true;
-            btnPrimary.Click -= (s, e) => OnCompressClick();
-            btnPrimary.Click += (s, e) => this.Close();
-
-            btnSecondary.Content = "Open File";
-            btnSecondary.IsEnabled = true;
-            btnSecondary.Visibility = (createdFiles.Count == 1) ? Visibility.Visible : Visibility.Collapsed;
-            btnSecondary.Click += (s, e) =>
-            {
-                if (createdFiles.Count > 0 && File.Exists(createdFiles[0]))
-                {
-                    Process.Start(new ProcessStartInfo(createdFiles[0]) { UseShellExecute = true });
-                }
-            };
-
-            btnTertiary.Content = "Show in Folder";
-            btnTertiary.Visibility = Visibility.Visible;
-            btnTertiary.Click += (s, e) =>
-            {
-                if (createdFiles.Count > 0 && File.Exists(createdFiles[0]))
-                {
-                    Process.Start("explorer.exe", string.Format("/select,\"{0}\"", createdFiles[0]));
-                }
-            };
+            UserSettings.SetInt("CompressQuality", _selectedQuality);
+            UserSettings.SetBool("CompressStripMetadata", _stripMetadata);
+            UserSettings.SetBool("CompressTargetMode", _targetSizeMode);
+            UserSettings.SetInt("CompressTargetKb", (int)(_targetSizeBytes / 1024));
         }
 
-        private void ShowErrorState()
+        protected override string ProcessOne(string file, out string detail)
         {
-            contentStack.Children.Clear();
-
-            StackPanel errStack = new StackPanel { Margin = new Thickness(0, 30, 0, 0) };
-
-            Border iconCircle = new Border
+            long originalSize;
+            long newSize;
+            string output;
+            if (_batchTargetSizeMode)
             {
-                Width = 44,
-                Height = 44,
-                CornerRadius = new CornerRadius(22),
-                Background = new SolidColorBrush(Color.FromArgb(30, 239, 68, 68)),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 12)
-            };
-            ShapePath xIcon = LucideIcons.CreatePath(LucideIcons.X, WpfTheme.BrushError, 22, 2.2);
-            iconCircle.Child = xIcon;
-            errStack.Children.Add(iconCircle);
-
-            TextBlock title = new TextBlock
+                output = ImageEngine.CompressToTargetSize(file, _batchTargetSizeBytes,
+                    _batchStripMetadata, out originalSize, out newSize, _batchOutputDir);
+            }
+            else
             {
-                Text = "Compression Ineffective or Failed",
-                FontSize = 15,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = WpfTheme.BrushTextPrimary,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 6)
-            };
-            errStack.Children.Add(title);
+                output = ImageEngine.Compress(file, _batchQuality,
+                    _batchStripMetadata, out originalSize, out newSize, _batchOutputDir);
+            }
 
-            TextBlock msg = new TextBlock
+            lock (this)
             {
-                Text = errorMessage,
-                FontSize = 12,
-                Foreground = WpfTheme.BrushTextSecondary,
-                TextWrapping = TextWrapping.Wrap,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                MaxWidth = 400
-            };
-            errStack.Children.Add(msg);
+                _batchOriginalTotal += originalSize;
+                _batchCompressedTotal += newSize;
+            }
 
-            contentStack.Children.Add(errStack);
-
-            btnPrimary.Content = "Close";
-            btnPrimary.IsEnabled = true;
-            btnPrimary.Click -= (s, e) => OnCompressClick();
-            btnPrimary.Click += (s, e) => this.Close();
-
-            btnSecondary.Visibility = Visibility.Collapsed;
-            btnTertiary.Visibility = Visibility.Collapsed;
+            int saved = originalSize > 0
+                ? (int)Math.Round((1.0 - (double)newSize / originalSize) * 100) : 0;
+            detail = string.Format("{0} → {1} ({2}% smaller)",
+                ImageEngine.FormatBytes(originalSize),
+                ImageEngine.FormatBytes(newSize), saved);
+            return output;
         }
 
-        private Button CreateStyledButton(string text, bool isPrimary)
+        protected override string CompletedTitle(int succeeded, int failed)
         {
-            return isPrimary ? WpfTheme.CreatePrimaryButton(text) : WpfTheme.CreateSecondaryButton(text);
+            if (failed == 0)
+                return succeeded == 1 ? "Compressed" : succeeded + " images compressed";
+            return base.CompletedTitle(succeeded, failed);
+        }
+
+        protected override string CompletedSummary(List<BatchResult> results)
+        {
+            if (_batchOriginalTotal <= 0 || _batchCompressedTotal <= 0) return null;
+            long savedBytes = _batchOriginalTotal - _batchCompressedTotal;
+            if (savedBytes <= 0) return null;
+            int savedPct = (int)Math.Round((double)savedBytes / _batchOriginalTotal * 100);
+            return string.Format("Saved {0} ({1}%) · {2} → {3}",
+                ImageEngine.FormatBytes(savedBytes), savedPct,
+                ImageEngine.FormatBytes(_batchOriginalTotal),
+                ImageEngine.FormatBytes(_batchCompressedTotal));
         }
     }
 }
