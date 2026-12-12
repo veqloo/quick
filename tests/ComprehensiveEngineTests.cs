@@ -35,7 +35,7 @@ namespace VeqloQuickTests
         static void Main()
         {
             Console.WriteLine("==============================================================");
-            Console.WriteLine("   Veqlo Quick v1.1 - Comprehensive Test Suite                ");
+            Console.WriteLine("   Veqlo Quick v1.2 - Comprehensive Test Suite                ");
             Console.WriteLine("==============================================================");
 
             string tempDir = Path.Combine(Path.GetTempPath(), "VeqloQuick_Tests_" + Guid.NewGuid().ToString("N"));
@@ -63,6 +63,20 @@ namespace VeqloQuickTests
                 Test_ResizeFillMode(tempDir);
                 Test_ResizeAutoSwapOrientation(tempDir);
                 Test_CompressToTargetSize(tempDir);
+                Test_PngCompressionQuantizes(tempDir);
+                Test_BmpCompressStaysBmpOrRefuses(tempDir);
+                Test_TiffCompressStaysTiff(tempDir);
+                Test_IcoStripMetadataStaysIco(tempDir);
+                Test_RenamedCorruptFileRejected(tempDir);
+                Test_UnicodeAndSpacePath(tempDir);
+                Test_ExifOrientationApplied(tempDir);
+                Test_GpsMetadataParsed(tempDir);
+                Test_TargetSizeUnreachableThrows(tempDir);
+                Test_ResizeNameReflectsRealSize(tempDir);
+                Test_PreventUpscaleFit(tempDir);
+                Test_PreserveAlphaOffFlattens(tempDir);
+                Test_EstimateAndThumbnail(tempDir);
+                Test_OutputDirCreated(tempDir);
             }
             finally
             {
@@ -504,5 +518,326 @@ namespace VeqloQuickTests
             Assert(File.Exists(comp), "Target size compressed file exists");
             Assert(n <= targetBytes || n < o, "Target size compressed file size is below ceiling or minimized", string.Format("{0} -> {1} bytes (target {2})", o, n, targetBytes));
         }
+
+        static Bitmap MakeNoisyBitmap(int width, int height, int seed)
+        {
+            Bitmap bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+            Random random = new Random(seed);
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    bmp.SetPixel(x, y, Color.FromArgb(255,
+                        random.Next(256), random.Next(256), random.Next(256)));
+                }
+            }
+            return bmp;
+        }
+
+        static void Test_PngCompressionQuantizes(string dir)
+        {
+            string png = Path.Combine(dir, "noisy.png");
+            using (Bitmap bmp = MakeNoisyBitmap(400, 300, 42))
+            {
+                bmp.Save(png, ImageFormat.Png);
+            }
+
+            long origSize, compSize;
+            string comp = ImageEngine.Compress(png, 50, out origSize, out compSize);
+            Assert(File.Exists(comp), "PNG compress output exists");
+            Assert(ImageEngine.DetectFormat(comp) == ImageFormatType.Png,
+                "PNG compress output is really PNG");
+            Assert(compSize < origSize,
+                "PNG quantization makes the file smaller",
+                string.Format("{0} -> {1} bytes", origSize, compSize));
+            using (Image check = Image.FromFile(comp))
+            {
+                Assert(check.Width == 400 && check.Height == 300,
+                    "PNG compress keeps dimensions");
+            }
+        }
+
+        static void Test_BmpCompressStaysBmpOrRefuses(string dir)
+        {
+            string bmpPath = Path.Combine(dir, "plain.bmp");
+            using (Bitmap bmp = MakeNoisyBitmap(200, 150, 7))
+            {
+                bmp.Save(bmpPath, ImageFormat.Bmp);
+            }
+
+            long origSize, compSize;
+            try
+            {
+                string comp = ImageEngine.Compress(bmpPath, 50, out origSize, out compSize);
+                Assert(ImageEngine.DetectFormat(comp) == ImageFormatType.Bmp,
+                    "BMP compress output is really BMP (not renamed JPEG)");
+                Assert(comp.EndsWith(".bmp"), "BMP compress keeps .bmp extension");
+            }
+            catch (InvalidOperationException)
+            {
+                Assert(true, "BMP compress honestly refuses when it cannot shrink");
+            }
+        }
+
+        static void Test_TiffCompressStaysTiff(string dir)
+        {
+            string tiff = Path.Combine(dir, "scan.tiff");
+            using (Bitmap bmp = MakeNoisyBitmap(300, 200, 9))
+            {
+                bmp.Save(tiff, ImageFormat.Tiff);
+            }
+
+            long origSize, compSize;
+            try
+            {
+                string comp = ImageEngine.Compress(tiff, 50, out origSize, out compSize);
+                Assert(ImageEngine.DetectFormat(comp) == ImageFormatType.Tiff,
+                    "TIFF compress output is really TIFF");
+            }
+            catch (InvalidOperationException)
+            {
+                Assert(true, "TIFF compress honestly refuses when it cannot shrink");
+            }
+        }
+
+        static void Test_IcoStripMetadataStaysIco(string dir)
+        {
+            string png = Path.Combine(dir, "icon_source.png");
+            using (Bitmap bmp = new Bitmap(128, 128, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.RoyalBlue); }
+                bmp.Save(png, ImageFormat.Png);
+            }
+            string ico = ImageEngine.Convert(png, ImageFormatType.Ico);
+            string clean = ImageEngine.StripMetadata(ico);
+            Assert(ImageEngine.DetectFormat(clean) == ImageFormatType.Ico,
+                "ICO privacy clean output is really ICO (not renamed PNG)");
+            Assert(clean.EndsWith(".ico"), "ICO privacy clean keeps .ico extension");
+        }
+
+        static void Test_RenamedCorruptFileRejected(string dir)
+        {
+            string fake = Path.Combine(dir, "fake.png");
+            File.WriteAllText(fake, "this is not a png, whatever the name says");
+            Assert(ImageEngine.DetectFormat(fake) == ImageFormatType.Unknown,
+                "Renamed corrupt file is not trusted by extension");
+
+            bool threw = false;
+            try { ImageEngine.Inspect(fake); } catch { threw = true; }
+            Assert(threw, "Inspect rejects renamed corrupt file");
+        }
+
+        static void Test_UnicodeAndSpacePath(string dir)
+        {
+            string subDir = Path.Combine(dir, "diseño rápido — fotos");
+            Directory.CreateDirectory(subDir);
+            string jpg = Path.Combine(subDir, "foto ñandú (1).jpg");
+            using (Bitmap bmp = new Bitmap(120, 90))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Teal); }
+                bmp.Save(jpg, ImageFormat.Jpeg);
+            }
+
+            string png = ImageEngine.Convert(jpg, ImageFormatType.Png);
+            Assert(File.Exists(png), "Convert works with spaces and unicode in path");
+            string webp = ImageEngine.Convert(jpg, ImageFormatType.WebP);
+            Assert(File.Exists(webp) &&
+                   ImageEngine.DetectFormat(webp) == ImageFormatType.WebP,
+                "WebP convert works with spaces and unicode in path");
+        }
+
+        static PropertyItem MakePropertyItem(int id, short type, byte[] value)
+        {
+            PropertyItem item = (PropertyItem)System.Runtime.Serialization
+                .FormatterServices.GetUninitializedObject(typeof(PropertyItem));
+            item.Id = id;
+            item.Type = type;
+            item.Value = value;
+            item.Len = value.Length;
+            return item;
+        }
+
+        static void Test_ExifOrientationApplied(string dir)
+        {
+            string jpg = Path.Combine(dir, "sideways.jpg");
+            using (Bitmap bmp = new Bitmap(200, 100))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Orange); }
+                // Orientation 6 = stored sideways, display rotated 90 degrees.
+                bmp.SetPropertyItem(MakePropertyItem(0x0112, 3,
+                    BitConverter.GetBytes((ushort)6)));
+                bmp.Save(jpg, ImageFormat.Jpeg);
+            }
+
+            ImageInfo info = ImageEngine.Inspect(jpg);
+            Assert(info.Width == 100 && info.Height == 200,
+                "Inspect reports oriented dimensions",
+                string.Format("{0}x{1}", info.Width, info.Height));
+
+            string png = ImageEngine.Convert(jpg, ImageFormatType.Png);
+            using (Image check = Image.FromFile(png))
+            {
+                Assert(check.Width == 100 && check.Height == 200,
+                    "Converted copy is upright (100x200)");
+            }
+        }
+
+        static byte[] Rational(uint numerator, uint denominator)
+        {
+            byte[] bytes = new byte[8];
+            Array.Copy(BitConverter.GetBytes(numerator), 0, bytes, 0, 4);
+            Array.Copy(BitConverter.GetBytes(denominator), 0, bytes, 4, 4);
+            return bytes;
+        }
+
+        static void Test_GpsMetadataParsed(string dir)
+        {
+            string jpg = Path.Combine(dir, "located.jpg");
+            using (Bitmap bmp = new Bitmap(100, 100))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Green); }
+                bmp.SetPropertyItem(MakePropertyItem(0x0001, 2,
+                    System.Text.Encoding.ASCII.GetBytes("N\0")));
+                byte[] lat = new byte[24];
+                Array.Copy(Rational(40, 1), 0, lat, 0, 8);
+                Array.Copy(Rational(26, 1), 0, lat, 8, 8);
+                Array.Copy(Rational(3000, 100), 0, lat, 16, 8);
+                bmp.SetPropertyItem(MakePropertyItem(0x0002, 5, lat));
+                bmp.SetPropertyItem(MakePropertyItem(0x0003, 2,
+                    System.Text.Encoding.ASCII.GetBytes("W\0")));
+                byte[] lon = new byte[24];
+                Array.Copy(Rational(3, 1), 0, lon, 0, 8);
+                Array.Copy(Rational(42, 1), 0, lon, 8, 8);
+                Array.Copy(Rational(0, 1), 0, lon, 16, 8);
+                bmp.SetPropertyItem(MakePropertyItem(0x0004, 5, lon));
+                bmp.Save(jpg, ImageFormat.Jpeg);
+            }
+
+            ImageMetadata meta = ImageEngine.GetMetadata(jpg);
+            Assert(!string.IsNullOrEmpty(meta.GpsCoordinates),
+                "GPS coordinates are parsed from EXIF",
+                meta.GpsCoordinates ?? "null");
+            Assert(meta.GpsCoordinates != null &&
+                   meta.GpsCoordinates.StartsWith("40.44") &&
+                   meta.GpsCoordinates.Contains("-3.7"),
+                "GPS coordinates are correct (40.44..., -3.7...)",
+                meta.GpsCoordinates ?? "null");
+        }
+
+        static void Test_TargetSizeUnreachableThrows(string dir)
+        {
+            string jpg = Path.Combine(dir, "huge_noise.jpg");
+            using (Bitmap bmp = MakeNoisyBitmap(800, 600, 123))
+            {
+                bmp.Save(jpg, ImageFormat.Jpeg);
+            }
+
+            bool threw = false;
+            long origSize, newSize;
+            try
+            {
+                ImageEngine.CompressToTargetSize(jpg, 1024, true,
+                    out origSize, out newSize);
+            }
+            catch (InvalidOperationException)
+            {
+                threw = true;
+            }
+            Assert(threw, "Impossible target size fails honestly instead of lying");
+        }
+
+        static void Test_ResizeNameReflectsRealSize(string dir)
+        {
+            string png = Path.Combine(dir, "named.png");
+            using (Bitmap bmp = new Bitmap(800, 600))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Coral); }
+                bmp.Save(png, ImageFormat.Png);
+            }
+
+            int outW, outH;
+            string res = ImageEngine.Resize(png, 400, 400,
+                ResizeFitMode.Fit, false, false, out outW, out outH);
+            Assert(Path.GetFileName(res).Contains("_400x300"),
+                "Resized file name carries the real output size",
+                Path.GetFileName(res));
+        }
+
+        static void Test_PreventUpscaleFit(string dir)
+        {
+            int finalW, finalH;
+            ImageEngine.ComputeResizeDimensions(200, 100, 800, 800,
+                ResizeFitMode.Fit, false, true, out finalW, out finalH);
+            Assert(finalW == 200 && finalH == 100,
+                "Prevent-upscale keeps original size in Fit mode");
+
+            ImageEngine.ComputeResizeDimensions(200, 100, 800, 800,
+                ResizeFitMode.Fit, false, false, out finalW, out finalH);
+            Assert(finalW == 800 && finalH == 400,
+                "Fit without prevent-upscale scales up proportionally");
+        }
+
+        static void Test_PreserveAlphaOffFlattens(string dir)
+        {
+            string png = Path.Combine(dir, "transparent.png");
+            using (Bitmap bmp = new Bitmap(100, 100, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.Transparent);
+                    g.FillRectangle(Brushes.Red, 25, 25, 50, 50);
+                }
+                bmp.Save(png, ImageFormat.Png);
+            }
+
+            string flattened = ImageEngine.Convert(png, ImageFormatType.Png,
+                90, false, null);
+            using (Bitmap check = new Bitmap(flattened))
+            {
+                Color corner = check.GetPixel(2, 2);
+                Assert(corner.A == 255 && corner.R > 240 && corner.G > 240,
+                    "Preserve-alpha off flattens transparency onto white");
+            }
+        }
+
+        static void Test_EstimateAndThumbnail(string dir)
+        {
+            string jpg = Path.Combine(dir, "estimate.jpg");
+            using (Bitmap bmp = MakeNoisyBitmap(300, 200, 5))
+            {
+                bmp.Save(jpg, ImageFormat.Jpeg);
+            }
+
+            long estimate = ImageEngine.EstimateEncodedSize(
+                jpg, ImageFormatType.WebP, 80, true);
+            Assert(estimate > 0, "Size estimate encodes for real",
+                estimate + " bytes");
+
+            byte[] thumb = ImageEngine.GetThumbnailPngBytes(jpg, 64);
+            Assert(thumb.Length > 8 && thumb[0] == 0x89 && thumb[1] == 0x50,
+                "Thumbnail is a real PNG");
+            using (MemoryStream ms = new MemoryStream(thumb))
+            using (Image img = Image.FromStream(ms))
+            {
+                Assert(img.Width <= 64 && img.Height <= 64,
+                    "Thumbnail respects the max dimension");
+            }
+        }
+
+        static void Test_OutputDirCreated(string dir)
+        {
+            string jpg = Path.Combine(dir, "elsewhere.jpg");
+            using (Bitmap bmp = new Bitmap(80, 80))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Navy); }
+                bmp.Save(jpg, ImageFormat.Jpeg);
+            }
+
+            string outDir = Path.Combine(dir, "new folder", "nested");
+            string png = ImageEngine.Convert(jpg, ImageFormatType.Png,
+                90, true, outDir);
+            Assert(File.Exists(png), "Missing output directory is created");
+        }
+
     }
 }
