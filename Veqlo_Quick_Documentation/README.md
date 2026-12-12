@@ -1,4 +1,4 @@
-# Veqlo Quick v1.1 — Windows Shell Integration
+# Veqlo Quick v1.2 — Windows Shell Integration
 
 > Lightweight image utility integrated directly into Windows File Explorer's right-click context menu.
 
@@ -7,6 +7,19 @@ Veqlo Quick is a native Windows shell utility that brings focused image operatio
 **Veqlo Quick is NOT a standalone desktop application.** There is NO dashboard, NO permanent main window, NO custom sidebar, and NO continuous background daemon.
 
 ---
+
+## What's New in v1.2
+
+- **Apple-inspired UI**: pill buttons, soft cards, segmented controls, switches, one blue accent (#0071E3), live light/dark following Windows, visible keyboard focus everywhere.
+- **Honest batch work**: real per-file progress, cancellation between files, partial-success reports instead of all-or-nothing failure.
+- **Real size estimates** (the first image is actually encoded) instead of invented ratios.
+- **PNG compression that works**: median-cut palette quantization below 95% quality.
+- **EXIF orientation applied**, GPS coordinates actually parsed and shown with a privacy warning.
+- **Headless CLI** (`--headless`) for scripts, with meaningful exit codes.
+- **Remembers your last choices** per action (local registry only).
+- **Thumbnails** in every window, drag & drop to replace the selection, modern folder picker.
+- **Real Windows CI** that builds everything and runs the engine, COM and CLI tests.
+- Many correctness fixes: see CHANGELOG.md at the repo root.
 
 ## What's New in v1.1
 
@@ -108,13 +121,16 @@ To uninstall:
 
 ### Automated Test Suite
 
-Run the comprehensive engine test suite:
+Build first (this also builds the test runners), then run:
 
 ```powershell
+.\scripts\build.ps1
 .\tests\ComprehensiveEngineTests.exe
+.\tests\TestComInterface.exe .\package\VeqloQuickShell.dll
+.\tests\TestHeadlessCli.ps1
 ```
 
-Test results (54/54 passing):
+The suite covers:
 - JPG ↔ PNG, PNG ↔ WebP, PNG ↔ ICO, PNG ↔ BMP, BMP ↔ TIFF multi-matrix conversions.
 - Magic byte validation across all format headers.
 - Alpha transparency preservation and white matte compositing for JPEG/BMP.
@@ -128,17 +144,17 @@ Test results (54/54 passing):
 - High-resolution 4K processing.
 - Metadata inspection (dimensions, aspect ratio, megapixels, color depth, DPI, EXIF tags).
 - Privacy cleaning / metadata stripping verification.
-- COM shell extension 4-subcommand interface test (`tests\TestComInterface.exe`).
+- COM shell extension test that loads the DLL directly (`tests\TestComInterface.exe`), no registration needed.
+- Headless CLI end-to-end smoke test (`tests\TestHeadlessCli.ps1`).
+- PNG quantization, EXIF orientation, GPS parsing, unicode paths, honest target-size failure, and format-truth checks (a `.bmp` is never a renamed JPEG).
 - Process lifecycle and UI responsiveness test (`tests\TestUiLaunch.ps1`).
 
 ---
 
-## Design Notes & Mobbin Reference
+## Design Notes
 
-Per instructions, the Mobbin MCP tool was queried to search for visual modal references:
-- **Result**: `Mobbin MCP requires a paid plan. Upgrade at https://mobbin.com/pricing to continue.`
-- Following the explicit rule (*"If you cannot verify a free reference, say so and use a coherent Windows-native design instead. Never invent a reference or claim it is free without checking"*), the product follows Microsoft Windows 11 Fluent Design guidelines:
-  - Typography: Segoe UI Variable Display & Text
-  - Colors: Windows 11 Dark/Light theme aware palette (Zinc 900 / Slate 50 with Blue #2563EB / #3B82F6 accent)
-  - Window Chrome: DWM rounded corners (`DWMWCP_ROUND`) and DWM immersive dark mode (`DWMWA_USE_IMMERSIVE_DARK_MODE`)
-  - Layout: Clean card-based format selectors and input rows with zero clutter
+The UI is an original Apple-inspired design system centralized in
+`src/app/WpfTheme.cs`: quiet neutrals (#F5F5F7 / #1C1C1E), one blue accent
+(#0071E3 light, #2997FF dark), pill buttons, soft 16px-radius cards,
+segmented controls and switches, Segoe UI Variable typography, and live
+light/dark following Windows. No Apple assets are used.

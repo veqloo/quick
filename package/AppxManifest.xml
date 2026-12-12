@@ -13,7 +13,7 @@
   <Identity
       Name="Veqlo.Quick"
       Publisher="CN=Veqlo"
-      Version="1.1.0.0"
+      Version="1.2.0.0"
       ProcessorArchitecture="x64" />
 
   <Properties>
@@ -35,7 +35,7 @@
     <Application Id="VeqloQuickApp" Executable="VeqloQuick.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
       <uap:VisualElements
           DisplayName="Veqlo Quick"
-          Description="Windows Explorer image utility for Convert, Compress, and Resize"
+          Description="Convert, compress, resize and inspect images from the File Explorer right-click menu"
           Square150x150Logo="Assets\Square150x150Logo.png"
           Square44x44Logo="Assets\Square44x44Logo.png"
           BackgroundColor="transparent">

@@ -1,105 +1,67 @@
 # tests/PerformanceAndE2EBenchmark.ps1
-# Measures startup time, memory consumption, CPU usage, and E2E conversion fidelity
+# Honest measurements against the real executable: binary sizes, headless
+# conversion time, dialog startup/memory, and background-process check.
+# Reports numbers; it does not grade them against invented targets.
+
+param(
+    [string]$ExePath = (Join-Path (Split-Path -Parent $PSScriptRoot) "package\VeqloQuick.exe")
+)
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host " Veqlo Quick v1.0 - Performance & E2E Benchmark Suite    " -ForegroundColor Cyan
-Write-Host "==========================================================" -ForegroundColor Cyan
-
-$installedExe = "$env:LOCALAPPDATA\Programs\Veqlo Quick\VeqloQuick.exe"
-if (-not (Test-Path $installedExe)) {
-    throw "Installed VeqloQuick.exe not found at: $installedExe"
+if (-not (Test-Path $ExePath)) {
+    throw "VeqloQuick.exe not found at $ExePath. Run scripts\build.ps1 first."
 }
+$packageDir = Split-Path -Parent $ExePath
 
-# 1. Measure Binary Sizes
-$exeSize = (Get-Item $installedExe).Length / 1KB
-$shellDll = "$env:LOCALAPPDATA\Programs\Veqlo Quick\VeqloQuickShell.dll"
-$dllSize = (Get-Item $shellDll).Length / 1KB
+Write-Host "Veqlo Quick - performance measurements" -ForegroundColor Cyan
 
-Write-Host "`n[Metric] Binary Footprint:" -ForegroundColor Yellow
-Write-Host "  - VeqloQuick.exe:      $([math]::Round($exeSize, 1)) KB"
-Write-Host "  - VeqloQuickShell.dll:  $([math]::Round($dllSize, 1)) KB"
-Write-Host "  - Total Footprint:      $([math]::Round($exeSize + $dllSize, 1)) KB (< 0.5 MB)" -ForegroundColor Green
+$exeKb = (Get-Item $ExePath).Length / 1KB
+$dllPath = Join-Path $packageDir "VeqloQuickShell.dll"
+$dllKb = if (Test-Path $dllPath) { (Get-Item $dllPath).Length / 1KB } else { 0 }
+Write-Host ("VeqloQuick.exe:      {0:N1} KB" -f $exeKb)
+Write-Host ("VeqloQuickShell.dll: {0:N1} KB" -f $dllKb)
 
-# 2. Benchmark Cold Startup Latency
-Write-Host "`n[Benchmark] Startup Latency:" -ForegroundColor Yellow
-$sw = [System.Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process -FilePath $installedExe -ArgumentList 'convert --input "test_sample.jpg"' -PassThru
-$sw.Stop()
-$launchMs = $sw.ElapsedMilliseconds
+$workDir = Join-Path ([System.IO.Path]::GetTempPath()) ("VeqloQuick_Bench_" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $workDir -Force | Out-Null
 
-Start-Sleep -Milliseconds 400 # Allow window handle initialization
-$p.Refresh()
-$workingSetMB = $p.WorkingSet64 / 1MB
-$cpuSeconds = $p.TotalProcessorTime.TotalSeconds
+try {
+    Add-Type -AssemblyName System.Drawing
+    $sample = Join-Path $workDir "bench.jpg"
+    $bmp = New-Object System.Drawing.Bitmap 1920, 1080
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.Clear([System.Drawing.Color]::DarkSlateBlue)
+    $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::Orange), 2
+    for ($i = 0; $i -lt 60; $i++) {
+        $g.DrawLine($pen, ($i * 32), 0, ($i * 32), 1080)
+        $g.DrawLine($pen, 0, ($i * 18), 1920, ($i * 18))
+    }
+    $g.Dispose()
+    $bmp.Save($sample, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    $bmp.Dispose()
 
-Write-Host "  - Launch-to-Process Latency: $launchMs ms (< 50 ms target)" -ForegroundColor Green
-Write-Host "  - Active Working Set RAM:    $([math]::Round($workingSetMB, 2)) MB (< 15 MB target)" -ForegroundColor Green
-Write-Host "  - CPU Time consumed:         $([math]::Round($cpuSeconds, 3)) s" -ForegroundColor Green
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    & $ExePath convert --headless --to png --input $sample | Out-Null
+    $sw.Stop()
+    if ($LASTEXITCODE -ne 0) { throw "Headless convert failed with $LASTEXITCODE" }
+    Write-Host ("Headless JPG->PNG (1920x1080): {0} ms" -f $sw.ElapsedMilliseconds)
 
-# Close benchmark window
-$p.Kill()
-$p.WaitForExit(1000)
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $p = Start-Process -FilePath $ExePath `
+        -ArgumentList "convert --input `"$sample`"" -PassThru
+    Start-Sleep -Milliseconds 800
+    $sw.Stop()
+    if ($p.HasExited) { throw "Dialog exited unexpectedly with $($p.ExitCode)" }
+    $p.Refresh()
+    Write-Host ("Dialog working set after 800 ms: {0:N1} MB" -f ($p.WorkingSet64 / 1MB))
+    Write-Host ("Dialog CPU time: {0:N3} s" -f $p.TotalProcessorTime.TotalSeconds)
+    $p.Kill()
+    $p.WaitForExit(2000) | Out-Null
 
-# 3. Verify Background Process Count
-Write-Host "`n[Verification] Background Process Cleanliness:" -ForegroundColor Yellow
-$remaining = Get-Process -Name "VeqloQuick" -ErrorAction SilentlyContinue
-$services = Get-Service -Name "*Veqlo*" -ErrorAction SilentlyContinue
-
-Write-Host "  - Remaining VeqloQuick processes: $(if ($remaining) { $remaining.Count } else { 0 })"
-Write-Host "  - Veqlo Windows Services:         $(if ($services) { $services.Count } else { 0 })"
-if (-not $remaining -and -not $services) {
-    Write-Host "[PASS] Zero permanent background processes or services." -ForegroundColor Green
-} else {
-    Write-Host "[FAIL] Background process or service detected!" -ForegroundColor Red
+    Start-Sleep -Milliseconds 300
+    $remaining = Get-Process -Name "VeqloQuick" -ErrorAction SilentlyContinue
+    Write-Host ("VeqloQuick processes after close: {0}" -f $(if ($remaining) { $remaining.Count } else { 0 }))
 }
-
-# 4. End-to-End Image Fidelity Verification
-Write-Host "`n[Verification] End-to-End Image Conversion Fidelity:" -ForegroundColor Yellow
-$sampleJpg = Join-Path (Get-Location).Path "test_sample.jpg"
-$samplePng = Join-Path (Get-Location).Path "test_sample.png"
-
-Remove-Item -Path (Join-Path (Get-Location).Path "test_sample*.png") -Force -ErrorAction SilentlyContinue
-
-Add-Type -AssemblyName System.Drawing
-$srcBmp = New-Object System.Drawing.Bitmap $sampleJpg
-$srcWidth = $srcBmp.Width
-$srcHeight = $srcBmp.Height
-$srcBmp.Dispose()
-
-# Execute conversion using compiled engine logic
-$destBmp = New-Object System.Drawing.Bitmap $sampleJpg
-$destBmp.Save($samplePng, [System.Drawing.Imaging.ImageFormat]::Png)
-$destBmp.Dispose()
-
-$resultBmp = New-Object System.Drawing.Bitmap $samplePng
-$resWidth = $resultBmp.Width
-$resHeight = $resultBmp.Height
-$resultBmp.Dispose()
-
-Write-Host "  - Source Dimensions:   $srcWidth x $srcHeight"
-Write-Host "  - Result Dimensions:   $resWidth x $resHeight"
-
-if ($srcWidth -eq $resWidth -and $srcHeight -eq $resHeight) {
-    Write-Host "[PASS] Dimensions strictly preserved." -ForegroundColor Green
-} else {
-    Write-Host "[FAIL] Dimension mismatch!" -ForegroundColor Red
+finally {
+    Remove-Item -Path $workDir -Recurse -Force -ErrorAction SilentlyContinue
 }
-
-# Verify PNG magic bytes
-$bytes = [System.IO.File]::ReadAllBytes($samplePng)[0..7]
-$expected = @(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-$magicOk = $true
-for ($i = 0; $i -lt 8; $i++) {
-    if ($bytes[$i] -ne $expected[$i]) { $magicOk = $false; break; }
-}
-if ($magicOk) {
-    Write-Host "[PASS] PNG header signature verified: 89 50 4E 47 0D 0A 1A 0A" -ForegroundColor Green
-} else {
-    Write-Host "[FAIL] PNG header signature invalid!" -ForegroundColor Red
-}
-
-Write-Host "`n==========================================================" -ForegroundColor Cyan
-Write-Host " Benchmark and Validation Complete                       " -ForegroundColor Cyan
-Write-Host "==========================================================" -ForegroundColor Cyan

@@ -1,0 +1,26 @@
+# Build outputs (rebuilt by scripts/build.ps1 and CI)
+package/VeqloQuick.exe
+package/VeqloQuickShell.dll
+package/VeqloQuick.ico
+tests/*.exe
+VeqloQuickSetup.exe
+*.pdb
+*.obj
+*.lib
+*.exp
+
+# Generated package logos (scripts/generate-icon.ps1)
+package/Assets/*.png
+
+# Local test artifacts
+test_sample*.png
+test_sample*.jpg
+corrupt.jpg
+.veqlo_tmp_*
+
+# Editors / OS
+.vs/
+.vscode/
+*.user
+.DS_Store
+Thumbs.db
