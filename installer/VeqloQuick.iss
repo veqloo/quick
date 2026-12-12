@@ -47,13 +47,17 @@ Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQu
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick"; ValueType: string; ValueName: "SubCommands"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#MyAppExeName}"",0"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\1_Convert"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Convert"
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\1_Convert\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" convert --input ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\1_Convert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\1_Convert\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" convert %*"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\2_Compress"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Compress"
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\2_Compress\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" compress --input ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\2_Compress"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\2_Compress\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" compress %*"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\3_Resize"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Resize"
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\3_Resize\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" resize --input ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\3_Resize"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\3_Resize\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" resize %*"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\4_Inspect"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Inspect details"
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\4_Inspect\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" inspect --input ""%1"""
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\4_Inspect"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\image\shell\VeqloQuick\Shell\4_Inspect\command"; ValueType: string; ValueData: """{app}\{#MyAppExeName}"" inspect %*"
 
 [Run]
 ; Register the modern Windows 11 menu (sparse package). If this fails

@@ -1017,14 +1017,16 @@ namespace VeqloQuickSetup
             });
         }
 
-        public void ExecuteSilentUninstall()
+        public bool ExecuteSilentUninstall()
         {
-            ExecuteUninstall();
+            try { ExecuteUninstall(); return true; }
+            catch { return false; }
         }
 
-        public void ExecuteSilentInstall()
+        public bool ExecuteSilentInstall()
         {
-            ExecuteInstall();
+            try { ExecuteInstall(); return true; }
+            catch { return false; }
         }
 
         private void UpdateStatus(string msg)
@@ -1339,14 +1341,10 @@ namespace VeqloQuickSetup
             {
                 string[] assocs = new string[]
                 {
+                    // "image" covers jpg/png/bmp/tiff via PerceivedType;
+                    // registering every extension too duplicates the entry.
                     @"Software\Classes\SystemFileAssociations\image\shell\VeqloQuick",
-                    @"Software\Classes\SystemFileAssociations\.jpg\shell\VeqloQuick",
-                    @"Software\Classes\SystemFileAssociations\.jpeg\shell\VeqloQuick",
-                    @"Software\Classes\SystemFileAssociations\.png\shell\VeqloQuick",
                     @"Software\Classes\SystemFileAssociations\.webp\shell\VeqloQuick",
-                    @"Software\Classes\SystemFileAssociations\.bmp\shell\VeqloQuick",
-                    @"Software\Classes\SystemFileAssociations\.tif\shell\VeqloQuick",
-                    @"Software\Classes\SystemFileAssociations\.tiff\shell\VeqloQuick",
                     @"Software\Classes\SystemFileAssociations\.ico\shell\VeqloQuick"
                 };
 
@@ -1366,7 +1364,8 @@ namespace VeqloQuickSetup
                                 k1.SetValue("MUIVerb", "Convert");
                                 using (RegistryKey c = k1.CreateSubKey("command"))
                                 {
-                                    c.SetValue("", string.Format("\"{0}\" convert --input \"%1\"", appExe));
+                                    k1.SetValue("MultiSelectModel", "Player");
+                                    c.SetValue("", string.Format("\"{0}\" convert %*", appExe));
                                 }
                             }
                             using (RegistryKey k2 = shell.CreateSubKey("2_Compress"))
@@ -1374,7 +1373,8 @@ namespace VeqloQuickSetup
                                 k2.SetValue("MUIVerb", "Compress");
                                 using (RegistryKey c = k2.CreateSubKey("command"))
                                 {
-                                    c.SetValue("", string.Format("\"{0}\" compress --input \"%1\"", appExe));
+                                    k2.SetValue("MultiSelectModel", "Player");
+                                    c.SetValue("", string.Format("\"{0}\" compress %*", appExe));
                                 }
                             }
                             using (RegistryKey k3 = shell.CreateSubKey("3_Resize"))
@@ -1382,7 +1382,8 @@ namespace VeqloQuickSetup
                                 k3.SetValue("MUIVerb", "Resize");
                                 using (RegistryKey c = k3.CreateSubKey("command"))
                                 {
-                                    c.SetValue("", string.Format("\"{0}\" resize --input \"%1\"", appExe));
+                                    k3.SetValue("MultiSelectModel", "Player");
+                                    c.SetValue("", string.Format("\"{0}\" resize %*", appExe));
                                 }
                             }
                             using (RegistryKey k4 = shell.CreateSubKey("4_Inspect"))
@@ -1390,7 +1391,8 @@ namespace VeqloQuickSetup
                                 k4.SetValue("MUIVerb", "Inspect details");
                                 using (RegistryKey c = k4.CreateSubKey("command"))
                                 {
-                                    c.SetValue("", string.Format("\"{0}\" inspect --input \"%1\"", appExe));
+                                    k4.SetValue("MultiSelectModel", "Player");
+                                    c.SetValue("", string.Format("\"{0}\" inspect %*", appExe));
                                 }
                             }
                         }
@@ -1555,7 +1557,7 @@ namespace VeqloQuickSetup
     public class App : Application
     {
         [STAThread]
-        public static void Main(string[] args)
+        public static int Main(string[] args)
         {
             App app = new App();
 
@@ -1577,18 +1579,13 @@ namespace VeqloQuickSetup
             SetupWindow win = new SetupWindow(isUninstall);
             if (isSilent)
             {
-                if (isUninstall)
-                {
-                    win.ExecuteSilentUninstall();
-                }
-                else
-                {
-                    win.ExecuteSilentInstall();
-                }
-                return;
+                bool ok = isUninstall
+                    ? win.ExecuteSilentUninstall()
+                    : win.ExecuteSilentInstall();
+                return ok ? 0 : 1;
             }
 
-            app.Run(win);
+            return app.Run(win);
         }
     }
 }
