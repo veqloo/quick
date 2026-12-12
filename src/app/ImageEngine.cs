@@ -80,15 +80,13 @@ namespace VeqloQuick
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cwebp.exe"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"package\cwebp.exe"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\package\cwebp.exe"),
-                Path.Combine(Environment.CurrentDirectory, "cwebp.exe"),
-                Path.Combine(Environment.CurrentDirectory, @"package\cwebp.exe"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Veqlo Quick\cwebp.exe")
             };
             foreach (string c in candidates)
             {
                 try { if (File.Exists(c)) return Path.GetFullPath(c); } catch { }
             }
-            return "cwebp.exe";
+            return null; // never trust cwd/PATH for executables
         }
 
         public static string GetDWebpPath()
@@ -98,15 +96,13 @@ namespace VeqloQuick
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dwebp.exe"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"package\dwebp.exe"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\package\dwebp.exe"),
-                Path.Combine(Environment.CurrentDirectory, "dwebp.exe"),
-                Path.Combine(Environment.CurrentDirectory, @"package\dwebp.exe"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Veqlo Quick\dwebp.exe")
             };
             foreach (string c in candidates)
             {
                 try { if (File.Exists(c)) return Path.GetFullPath(c); } catch { }
             }
-            return "dwebp.exe";
+            return null; // never trust cwd/PATH for executables
         }
 
         public static ImageFormatType DetectFormat(string filePath)
@@ -273,6 +269,7 @@ namespace VeqloQuick
             try
             {
                 string dwebp = GetDWebpPath();
+                if (dwebp == null) throw new FileNotFoundException("dwebp.exe not found next to Veqlo Quick. Reinstalling should fix it.");
                 if (File.Exists(dwebp))
                 {
                     ProcessStartInfo psi = new ProcessStartInfo
@@ -475,6 +472,7 @@ namespace VeqloQuick
                 try
                 {
                     string dwebp = GetDWebpPath();
+                if (dwebp == null) throw new FileNotFoundException("dwebp.exe not found next to Veqlo Quick. Reinstalling should fix it.");
                     if (!File.Exists(dwebp))
                         throw new FileNotFoundException("dwebp.exe not found to decode WebP image.");
 
@@ -1263,6 +1261,7 @@ namespace VeqloQuick
                 SaveAsPng(bmp, tempPng);
 
                 string cwebp = GetCWebpPath();
+                if (cwebp == null) throw new FileNotFoundException("cwebp.exe not found next to Veqlo Quick. Reinstalling should fix it.");
                 if (!File.Exists(cwebp))
                     throw new FileNotFoundException("cwebp.exe not found to encode WebP image.");
 

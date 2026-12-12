@@ -94,8 +94,12 @@ $cppFiles = @(
     (Join-Path $shellSrcDir "ExplorerCommand.cpp")
 )
 $defFile = Join-Path $shellSrcDir "ShellExtension.def"
+$dumpMachine = (& $gpp -dumpmachine 2>$null)
+if ($dumpMachine -notmatch "x86_64") {
+    throw "g++ must be x86_64 MinGW-w64 (found target: $dumpMachine). A 32-bit DLL will not load in Explorer."
+}
 
-& $gpp -std=c++17 -O2 -shared -s -static -o $dllOut @cppFiles $defFile `
+& $gpp -m64 -std=c++17 -O2 -shared -s -static -o $dllOut @cppFiles $defFile `
     -lshlwapi -lole32 -loleaut32 -luuid
 if ($LASTEXITCODE -ne 0) { throw "Failed to compile VeqloQuickShell.dll" }
 Write-Host "[OK] VeqloQuickShell.dll ($((Get-Item $dllOut).Length) bytes)" -ForegroundColor Green
@@ -128,6 +132,11 @@ if (-not $SkipInstaller) {
     $tempZip = Join-Path $env:TEMP "veqlo_quick_payload.zip"
     if (Test-Path $tempZip) { Remove-Item $tempZip -Force }
 
+    foreach ($required in @("VeqloQuick.exe", "VeqloQuickShell.dll", "AppxManifest.xml", "cwebp.exe", "dwebp.exe")) {
+        if (-not (Test-Path (Join-Path $packageDir $required))) {
+            throw "Installer payload is missing $required in $packageDir"
+        }
+    }
     Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $tempZip -Force
 
     $setupSrc = Join-Path $projectRoot "installer\VeqloQuickSetup.cs"

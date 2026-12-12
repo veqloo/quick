@@ -79,13 +79,7 @@ Write-Host "Registering classic Explorer cascading context menu..." -ForegroundC
 $appExe = Join-Path $TargetDir "VeqloQuick.exe"
 $associations = @(
     "HKCU:\Software\Classes\SystemFileAssociations\image\shell\VeqloQuick",
-    "HKCU:\Software\Classes\SystemFileAssociations\.jpg\shell\VeqloQuick",
-    "HKCU:\Software\Classes\SystemFileAssociations\.jpeg\shell\VeqloQuick",
-    "HKCU:\Software\Classes\SystemFileAssociations\.png\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.webp\shell\VeqloQuick",
-    "HKCU:\Software\Classes\SystemFileAssociations\.bmp\shell\VeqloQuick",
-    "HKCU:\Software\Classes\SystemFileAssociations\.tif\shell\VeqloQuick",
-    "HKCU:\Software\Classes\SystemFileAssociations\.tiff\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.ico\shell\VeqloQuick"
 )
 
@@ -104,7 +98,8 @@ foreach ($assoc in $associations) {
     Set-ItemProperty -Path $convKey -Name "MUIVerb" -Value "Convert"
     $convCmd = Join-Path $convKey "command"
     if (-not (Test-Path $convCmd)) { New-Item -Path $convCmd -Force | Out-Null }
-    Set-ItemProperty -Path $convCmd -Name "(Default)" -Value "`"$appExe`" convert --input `"%1`""
+    Set-ItemProperty -Path $convKey -Name "MultiSelectModel" -Value "Player"
+    Set-ItemProperty -Path $convCmd -Name "(Default)" -Value "`"$appExe`" convert %*"
 
     # Compress
     $compKey = Join-Path $shellKey "2_Compress"
@@ -112,7 +107,8 @@ foreach ($assoc in $associations) {
     Set-ItemProperty -Path $compKey -Name "MUIVerb" -Value "Compress"
     $compCmd = Join-Path $compKey "command"
     if (-not (Test-Path $compCmd)) { New-Item -Path $compCmd -Force | Out-Null }
-    Set-ItemProperty -Path $compCmd -Name "(Default)" -Value "`"$appExe`" compress --input `"%1`""
+    Set-ItemProperty -Path $compKey -Name "MultiSelectModel" -Value "Player"
+    Set-ItemProperty -Path $compCmd -Name "(Default)" -Value "`"$appExe`" compress %*"
 
     # Resize
     $resKey = Join-Path $shellKey "3_Resize"
@@ -120,7 +116,8 @@ foreach ($assoc in $associations) {
     Set-ItemProperty -Path $resKey -Name "MUIVerb" -Value "Resize"
     $resCmd = Join-Path $resKey "command"
     if (-not (Test-Path $resCmd)) { New-Item -Path $resCmd -Force | Out-Null }
-    Set-ItemProperty -Path $resCmd -Name "(Default)" -Value "`"$appExe`" resize --input `"%1`""
+    Set-ItemProperty -Path $resKey -Name "MultiSelectModel" -Value "Player"
+    Set-ItemProperty -Path $resCmd -Name "(Default)" -Value "`"$appExe`" resize %*"
 
     # Inspect
     $inspKey = Join-Path $shellKey "4_Inspect"
@@ -128,7 +125,8 @@ foreach ($assoc in $associations) {
     Set-ItemProperty -Path $inspKey -Name "MUIVerb" -Value "Inspect details"
     $inspCmd = Join-Path $inspKey "command"
     if (-not (Test-Path $inspCmd)) { New-Item -Path $inspCmd -Force | Out-Null }
-    Set-ItemProperty -Path $inspCmd -Name "(Default)" -Value "`"$appExe`" inspect --input `"%1`""
+    Set-ItemProperty -Path $inspKey -Name "MultiSelectModel" -Value "Player"
+    Set-ItemProperty -Path $inspCmd -Name "(Default)" -Value "`"$appExe`" inspect %*"
 }
 
 # 6. Register in Windows Add/Remove Programs

@@ -13,10 +13,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     name: Build and test (Windows)
-    runs-on: windows-latest
+    runs-on: windows-2022
 
     steps:
       - name: Check out repository
@@ -41,6 +45,24 @@ jobs:
       - name: Headless CLI smoke test
         shell: pwsh
         run: ./tests/TestHeadlessCli.ps1
+
+      - name: Installer smoke test (install twice, then uninstall)
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path ./VeqloQuickSetup.exe).Path
+          foreach ($round in 1..2) {
+            $proc = Start-Process $setup -ArgumentList "--silent" -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "Silent install round $round failed: $($proc.ExitCode)" }
+          }
+          $installed = Join-Path $env:LOCALAPPDATA "Programs\Veqlo Quick\VeqloQuick.exe"
+          if (-not (Test-Path $installed)) { throw "Installed executable not found" }
+          if (-not (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VeqloQuick")) {
+            throw "Uninstall registry entry not found"
+          }
+          $proc = Start-Process $setup -ArgumentList "--silent","--uninstall" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Silent uninstall failed: $($proc.ExitCode)" }
+          Start-Sleep -Seconds 3
+          if (Test-Path (Split-Path $installed)) { throw "Install folder left behind after uninstall" }
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4

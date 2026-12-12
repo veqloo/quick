@@ -14,8 +14,10 @@ $packageName = "Veqlo.Quick"
 $installed = Get-AppxPackage -Name $packageName -ErrorAction SilentlyContinue
 
 if ($installed) {
-    Write-Host "Removing package: $($installed.PackageFullName)..." -ForegroundColor Yellow
-    Remove-AppxPackage -Package $installed.PackageFullName
+    foreach ($pkg in @($installed)) {
+        Write-Host "Removing package: $($pkg.PackageFullName)..." -ForegroundColor Yellow
+        Remove-AppxPackage -Package $pkg.PackageFullName
+    }
     Write-Host "[OK] Package removed successfully." -ForegroundColor Green
 } else {
     Write-Host "Package $packageName is not currently registered." -ForegroundColor DarkGray
