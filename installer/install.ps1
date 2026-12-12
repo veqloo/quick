@@ -1,5 +1,5 @@
 # installer/install.ps1
-# Scripted installer for Veqlo Quick v1.1
+# Scripted installer for Veqlo Quick v1.2
 
 param(
     [string]$TargetDir = "$env:LOCALAPPDATA\Programs\Veqlo Quick",
@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 Write-Host "=============================================" -ForegroundColor Cyan
-Write-Host " Veqlo Quick v1.1 - Automated Installation   " -ForegroundColor Cyan
+Write-Host " Veqlo Quick v1.2 - Automated Installation   " -ForegroundColor Cyan
 Write-Host "=============================================" -ForegroundColor Cyan
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -66,8 +66,13 @@ if ($oldPkg) {
     Remove-AppxPackage -Package $oldPkg.PackageFullName
 }
 
-Add-AppxPackage -Register $manifestPath -ExternalLocation $TargetDir
-Write-Host "[OK] Package registered successfully with Windows Package Manager." -ForegroundColor Green
+try {
+    Add-AppxPackage -Register $manifestPath -ExternalLocation $TargetDir -ErrorAction Stop
+    Write-Host "[OK] Modern Windows 11 menu registered." -ForegroundColor Green
+} catch {
+    Write-Host "[WARN] Modern Windows 11 menu could not be registered: $_" -ForegroundColor Yellow
+    Write-Host "       It may need Developer Mode or sideloading enabled. Continuing with the classic menu." -ForegroundColor Yellow
+}
 
 # 5. Register Classic / Windows 10 Explorer Cascading Menu
 Write-Host "Registering classic Explorer cascading context menu..." -ForegroundColor Yellow
@@ -79,6 +84,7 @@ $associations = @(
     "HKCU:\Software\Classes\SystemFileAssociations\.png\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.webp\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.bmp\shell\VeqloQuick",
+    "HKCU:\Software\Classes\SystemFileAssociations\.tif\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.tiff\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.ico\shell\VeqloQuick"
 )
@@ -132,11 +138,12 @@ if (-not (Test-Path $regPath)) {
     New-Item -Path $regPath -Force | Out-Null
 }
 Set-ItemProperty -Path $regPath -Name "DisplayName" -Value "Veqlo Quick"
-Set-ItemProperty -Path $regPath -Name "DisplayVersion" -Value "1.1.0"
+Set-ItemProperty -Path $regPath -Name "DisplayVersion" -Value "1.2.0"
 Set-ItemProperty -Path $regPath -Name "Publisher" -Value "Veqlo"
 Set-ItemProperty -Path $regPath -Name "InstallLocation" -Value $TargetDir
 Set-ItemProperty -Path $regPath -Name "UninstallString" -Value "`"$TargetDir\VeqloQuickSetup.exe`" --uninstall"
-Set-ItemProperty -Path $regPath -Name "DisplayIcon" -Value "$TargetDir\VeqloQuick.exe,0"
+Set-ItemProperty -Path $regPath -Name "DisplayIcon" -Value "`"$TargetDir\VeqloQuick.exe`",0"
+Set-ItemProperty -Path $regPath -Name "URLInfoAbout" -Value "https://veqlo.me"
 Set-ItemProperty -Path $regPath -Name "NoModify" -Value 1 -Type DWord
 Set-ItemProperty -Path $regPath -Name "NoRepair" -Value 1 -Type DWord
 
@@ -147,5 +154,5 @@ if ($RestartExplorer) {
     Start-Process explorer.exe
 }
 
-Write-Host "`n[SUCCESS] Veqlo Quick v1.1 installed successfully!" -ForegroundColor Green
+Write-Host "`n[SUCCESS] Veqlo Quick v1.2 installed successfully!" -ForegroundColor Green
 Write-Host "Right-click any image file in File Explorer to use Veqlo Quick." -ForegroundColor Cyan

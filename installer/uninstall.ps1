@@ -1,5 +1,5 @@
 # installer/uninstall.ps1
-# Scripted uninstaller for Veqlo Quick v1.1
+# Scripted uninstaller for Veqlo Quick v1.2
 
 param(
     [string]$TargetDir = "$env:LOCALAPPDATA\Programs\Veqlo Quick",
@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = "SilentlyContinue"
 
 Write-Host "=============================================" -ForegroundColor Cyan
-Write-Host " Veqlo Quick v1.1 - Automated Uninstallation " -ForegroundColor Cyan
+Write-Host " Veqlo Quick v1.2 - Automated Uninstallation " -ForegroundColor Cyan
 Write-Host "=============================================" -ForegroundColor Cyan
 
 # 1. Stop running processes
@@ -31,6 +31,7 @@ $associations = @(
     "HKCU:\Software\Classes\SystemFileAssociations\.png\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.webp\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.bmp\shell\VeqloQuick",
+    "HKCU:\Software\Classes\SystemFileAssociations\.tif\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.tiff\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.ico\shell\VeqloQuick"
 )
@@ -44,8 +45,10 @@ foreach ($assoc in $associations) {
 # 4. Remove Add/Remove Programs key
 Remove-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VeqloQuick" -Recurse -Force -ErrorAction SilentlyContinue
 
-# 5. Remove Target Directory
-if (Test-Path $TargetDir) {
+# 5. Remove Target Directory (only if it really looks like our install)
+$looksLikeInstall = (Test-Path (Join-Path $TargetDir "VeqloQuick.exe")) -or
+    (Test-Path (Join-Path $TargetDir "VeqloQuickSetup.exe"))
+if ((Test-Path $TargetDir) -and $looksLikeInstall) {
     Write-Host "Removing installed files from $TargetDir..." -ForegroundColor Yellow
     Remove-Item -Path $TargetDir -Recurse -Force -ErrorAction SilentlyContinue
 }
@@ -57,4 +60,7 @@ if ($RestartExplorer) {
     Start-Process explorer.exe
 }
 
-Write-Host "[OK] Veqlo Quick uninstalled completely." -ForegroundColor Green
+if ((Test-Path $TargetDir) -and -not $looksLikeInstall) {
+    Write-Host "[WARN] $TargetDir does not look like a Veqlo Quick install; left it untouched." -ForegroundColor Yellow
+}
+Write-Host "[OK] Veqlo Quick uninstalled." -ForegroundColor Green

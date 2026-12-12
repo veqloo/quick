@@ -24,12 +24,10 @@ STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void** ppv)
     if (!ppv) return E_POINTER;
     *ppv = nullptr;
 
-    if (IsEqualCLSID(rclsid, CLSID_VeqloQuickCommand) ||
-        IsEqualCLSID(rclsid, CLSID_VeqloQuickConvertCommand) ||
-        IsEqualCLSID(rclsid, CLSID_VeqloQuickCompressCommand) ||
-        IsEqualCLSID(rclsid, CLSID_VeqloQuickResizeCommand) ||
-        IsEqualCLSID(rclsid, CLSID_VeqloQuickInspectCommand))
+    IExplorerCommand* probe = CreateVeqloQuickCommand(rclsid);
+    if (probe != nullptr)
     {
+        probe->Release();
         ClassFactory* pFactory = new (std::nothrow) ClassFactory(rclsid);
         if (!pFactory) return E_OUTOFMEMORY;
 

@@ -5,28 +5,21 @@
 #include <string>
 #include <vector>
 
-// CLSID definitions
-// Top-level parent command
+// CLSID definitions (must match package/AppxManifest.xml)
 extern "C" const GUID CLSID_VeqloQuickCommand;
-// Subcommands
 extern "C" const GUID CLSID_VeqloQuickConvertCommand;
 extern "C" const GUID CLSID_VeqloQuickCompressCommand;
 extern "C" const GUID CLSID_VeqloQuickResizeCommand;
 extern "C" const GUID CLSID_VeqloQuickInspectCommand;
 
-// Forward declarations
-class VeqloQuickCommand;
-class VeqloQuickConvertCommand;
-class VeqloQuickCompressCommand;
-class VeqloQuickResizeCommand;
-class VeqloQuickInspectCommand;
-class VeqloQuickEnumCommands;
-
-// Top-level Veqlo Quick Command ("Veqlo Quick" parent item)
+// One command class for the parent entry and all four subcommands.
+// The parent has an empty verb and enumerates the subcommands; each
+// subcommand launches VeqloQuick.exe with its verb and the selected files.
 class VeqloQuickCommand : public IExplorerCommand
 {
 public:
-    VeqloQuickCommand();
+    VeqloQuickCommand(const GUID& clsid, const wchar_t* title,
+                      const wchar_t* toolTip, const wchar_t* verb);
     virtual ~VeqloQuickCommand();
 
     // IUnknown
@@ -46,116 +39,15 @@ public:
 
 private:
     long m_refCount;
+    GUID m_clsid;
+    std::wstring m_title;
+    std::wstring m_toolTip;
+    std::wstring m_verb; // empty for the parent entry
+
+    bool IsParent() const { return m_verb.empty(); }
 };
 
-// Sub-command: "Convert"
-class VeqloQuickConvertCommand : public IExplorerCommand
-{
-public:
-    VeqloQuickConvertCommand();
-    virtual ~VeqloQuickConvertCommand();
-
-    // IUnknown
-    IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override;
-    IFACEMETHODIMP_(ULONG) AddRef() override;
-    IFACEMETHODIMP_(ULONG) Release() override;
-
-    // IExplorerCommand
-    IFACEMETHODIMP GetTitle(IShellItemArray* psiItemArray, LPWSTR* ppszName) override;
-    IFACEMETHODIMP GetIcon(IShellItemArray* psiItemArray, LPWSTR* ppszIcon) override;
-    IFACEMETHODIMP GetToolTip(IShellItemArray* psiItemArray, LPWSTR* ppszInfoTip) override;
-    IFACEMETHODIMP GetCanonicalName(GUID* pguidCommandName) override;
-    IFACEMETHODIMP GetState(IShellItemArray* psiItemArray, BOOL fOkToBeSlow, EXPCMDSTATE* pCmdState) override;
-    IFACEMETHODIMP Invoke(IShellItemArray* psiItemArray, IBindCtx* pbc) override;
-    IFACEMETHODIMP GetFlags(EXPCMDFLAGS* pFlags) override;
-    IFACEMETHODIMP EnumSubCommands(IEnumExplorerCommand** ppEnum) override;
-
-private:
-    long m_refCount;
-};
-
-// Sub-command: "Compress"
-class VeqloQuickCompressCommand : public IExplorerCommand
-{
-public:
-    VeqloQuickCompressCommand();
-    virtual ~VeqloQuickCompressCommand();
-
-    // IUnknown
-    IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override;
-    IFACEMETHODIMP_(ULONG) AddRef() override;
-    IFACEMETHODIMP_(ULONG) Release() override;
-
-    // IExplorerCommand
-    IFACEMETHODIMP GetTitle(IShellItemArray* psiItemArray, LPWSTR* ppszName) override;
-    IFACEMETHODIMP GetIcon(IShellItemArray* psiItemArray, LPWSTR* ppszIcon) override;
-    IFACEMETHODIMP GetToolTip(IShellItemArray* psiItemArray, LPWSTR* ppszInfoTip) override;
-    IFACEMETHODIMP GetCanonicalName(GUID* pguidCommandName) override;
-    IFACEMETHODIMP GetState(IShellItemArray* psiItemArray, BOOL fOkToBeSlow, EXPCMDSTATE* pCmdState) override;
-    IFACEMETHODIMP Invoke(IShellItemArray* psiItemArray, IBindCtx* pbc) override;
-    IFACEMETHODIMP GetFlags(EXPCMDFLAGS* pFlags) override;
-    IFACEMETHODIMP EnumSubCommands(IEnumExplorerCommand** ppEnum) override;
-
-private:
-    long m_refCount;
-};
-
-// Sub-command: "Resize"
-class VeqloQuickResizeCommand : public IExplorerCommand
-{
-public:
-    VeqloQuickResizeCommand();
-    virtual ~VeqloQuickResizeCommand();
-
-    // IUnknown
-    IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override;
-    IFACEMETHODIMP_(ULONG) AddRef() override;
-    IFACEMETHODIMP_(ULONG) Release() override;
-
-    // IExplorerCommand
-    IFACEMETHODIMP GetTitle(IShellItemArray* psiItemArray, LPWSTR* ppszName) override;
-    IFACEMETHODIMP GetIcon(IShellItemArray* psiItemArray, LPWSTR* ppszIcon) override;
-    IFACEMETHODIMP GetToolTip(IShellItemArray* psiItemArray, LPWSTR* ppszInfoTip) override;
-    IFACEMETHODIMP GetCanonicalName(GUID* pguidCommandName) override;
-    IFACEMETHODIMP GetState(IShellItemArray* psiItemArray, BOOL fOkToBeSlow, EXPCMDSTATE* pCmdState) override;
-    IFACEMETHODIMP Invoke(IShellItemArray* psiItemArray, IBindCtx* pbc) override;
-    IFACEMETHODIMP GetFlags(EXPCMDFLAGS* pFlags) override;
-    IFACEMETHODIMP EnumSubCommands(IEnumExplorerCommand** ppEnum) override;
-
-private:
-    long m_refCount;
-};
-
-// Sub-command: "Inspect details"
-class VeqloQuickInspectCommand : public IExplorerCommand
-{
-public:
-    VeqloQuickInspectCommand();
-    virtual ~VeqloQuickInspectCommand();
-
-    // IUnknown
-    IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override;
-    IFACEMETHODIMP_(ULONG) AddRef() override;
-    IFACEMETHODIMP_(ULONG) Release() override;
-
-    // IExplorerCommand
-    IFACEMETHODIMP GetTitle(IShellItemArray* psiItemArray, LPWSTR* ppszName) override;
-    IFACEMETHODIMP GetIcon(IShellItemArray* psiItemArray, LPWSTR* ppszIcon) override;
-    IFACEMETHODIMP GetToolTip(IShellItemArray* psiItemArray, LPWSTR* ppszInfoTip) override;
-    IFACEMETHODIMP GetCanonicalName(GUID* pguidCommandName) override;
-    IFACEMETHODIMP GetState(IShellItemArray* psiItemArray, BOOL fOkToBeSlow, EXPCMDSTATE* pCmdState) override;
-    IFACEMETHODIMP Invoke(IShellItemArray* psiItemArray, IBindCtx* pbc) override;
-    IFACEMETHODIMP GetFlags(EXPCMDFLAGS* pFlags) override;
-    IFACEMETHODIMP EnumSubCommands(IEnumExplorerCommand** ppEnum) override;
-
-private:
-    long m_refCount;
-};
-
-// Helper for launching VeqloQuick.exe
-bool LaunchVeqloQuickAction(const std::wstring& verb, IShellItemArray* psiItemArray);
-
-// Sub-commands Enumerator
+// Sub-commands enumerator
 class VeqloQuickEnumCommands : public IEnumExplorerCommand
 {
 public:
@@ -178,3 +70,6 @@ private:
     std::vector<IExplorerCommand*> m_commands;
     size_t m_currentIndex;
 };
+
+// Creates the command object for a CLSID, or nullptr if unknown.
+IExplorerCommand* CreateVeqloQuickCommand(REFCLSID rclsid);
