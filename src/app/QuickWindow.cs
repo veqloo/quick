@@ -79,6 +79,14 @@ namespace VeqloQuick
             WpfTheme.ApplyToWindow(this);
             AllowDrop = true;
 
+            // Remember the last destination folder (this computer
+            // only, in the registry like the other choices). The
+            // destination row always shows it and offers a reset,
+            // so it can never quietly send files somewhere odd.
+            string lastDir = UserSettings.GetString("LastOutputDir", "");
+            if (!string.IsNullOrEmpty(lastDir) && Directory.Exists(lastDir))
+                CustomOutputDir = lastDir;
+
             InspectPrimary();
             BuildLayout();
             ShowOptionsState();
@@ -253,8 +261,10 @@ namespace VeqloQuick
             _contentStack.Children.Add(options);
 
             _btnPrimary.Content = _primaryText;
+            AutomationProperties.SetName(_btnPrimary, _primaryText);
             _btnPrimary.IsEnabled = PrimaryInfo != null || InputFiles.Count > 1;
             _btnSecondary.Content = "Cancel";
+            AutomationProperties.SetName(_btnSecondary, "Cancel");
             _btnSecondary.IsEnabled = true;
             _btnSecondary.IsCancel = true;
             _btnSecondary.Visibility = Visibility.Visible;
@@ -356,6 +366,24 @@ namespace VeqloQuick
                 Margin = new Thickness(0, 3, 0, 0)
             }));
 
+            // Anything a copy would change is said here, before the
+            // person commits: animation flattened, pages kept,
+            // codec missing. No surprises after the fact.
+            if (PrimaryInfo != null && !string.IsNullOrEmpty(PrimaryInfo.Note))
+            {
+                TextBlock noteBlock = new TextBlock
+                {
+                    Text = PrimaryInfo.Note,
+                    ToolTip = PrimaryInfo.Note,
+                    FontSize = WpfTheme.FontSizeCaption,
+                    Foreground = WpfTheme.BrushWarning,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 4, 0, 0)
+                };
+                AutomationProperties.SetName(noteBlock, PrimaryInfo.Note);
+                textStack.Children.Add(noteBlock);
+            }
+
             Grid.SetColumn(textStack, 1);
             grid.Children.Add(textStack);
             layers.Children.Add(grid);
@@ -419,6 +447,27 @@ namespace VeqloQuick
             Grid.SetColumn(textStack, 0);
             grid.Children.Add(textStack);
 
+            StackPanel buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            Button reset = WpfTheme.CreateGhostButton("Same folder");
+            reset.Visibility = string.IsNullOrEmpty(CustomOutputDir)
+                ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetName(reset,
+                "Save in the same folder as the original");
+            reset.Click += delegate
+            {
+                CustomOutputDir = null;
+                UserSettings.SetString("LastOutputDir", "");
+                _destinationLabel.Text = "Same folder as the original";
+                _destinationLabel.ToolTip = "Same folder as the original";
+                reset.Visibility = Visibility.Collapsed;
+            };
+            buttons.Children.Add(reset);
+
             Button browse = WpfTheme.CreateGhostButton("Change…");
             browse.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(browse, "Choose destination folder");
@@ -428,12 +477,16 @@ namespace VeqloQuick
                 if (!string.IsNullOrEmpty(picked))
                 {
                     CustomOutputDir = picked;
+                    UserSettings.SetString("LastOutputDir", picked);
                     _destinationLabel.Text = picked;
                     _destinationLabel.ToolTip = picked;
+                    reset.Visibility = Visibility.Visible;
                 }
             };
-            Grid.SetColumn(browse, 1);
-            grid.Children.Add(browse);
+            buttons.Children.Add(browse);
+
+            Grid.SetColumn(buttons, 1);
+            grid.Children.Add(buttons);
             return grid;
         }
 
@@ -607,6 +660,8 @@ namespace VeqloQuick
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 0, 0, 18)
             };
+            AutomationProperties.SetLiveSetting(status,
+                AutomationLiveSetting.Polite);
             progressStack.Children.Add(status);
 
             ModernProgressBarControl progress = new ModernProgressBarControl
@@ -632,8 +687,10 @@ namespace VeqloQuick
             Motion.StateIn(_contentStack);
 
             _btnPrimary.Content = "Working…";
+            AutomationProperties.SetName(_btnPrimary, "Working…");
             _btnPrimary.IsEnabled = false;
             _btnSecondary.Content = "Cancel";
+            AutomationProperties.SetName(_btnSecondary, "Cancel");
             _btnSecondary.IsEnabled = true;
             _btnSecondary.Visibility = Visibility.Visible;
             _btnTertiary.Visibility = Visibility.Collapsed;
@@ -706,6 +763,7 @@ namespace VeqloQuick
             if (closeAfter) _closeAfterBatch = true;
             _btnSecondary.IsEnabled = false;
             _btnSecondary.Content = "Cancelling…";
+            AutomationProperties.SetName(_btnSecondary, "Cancelling…");
         }
 
         private void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
@@ -756,7 +814,7 @@ namespace VeqloQuick
             string title = cancelled
                 ? "Cancelled"
                 : CompletedTitle(succeeded, failed);
-            stack.Children.Add(new TextBlock
+            TextBlock titleBlock = new TextBlock
             {
                 Text = title,
                 FontSize = 17,
@@ -767,7 +825,11 @@ namespace VeqloQuick
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 6)
-            });
+            };
+            AutomationProperties.SetName(titleBlock, title);
+            AutomationProperties.SetLiveSetting(titleBlock,
+                AutomationLiveSetting.Polite);
+            stack.Children.Add(titleBlock);
 
             string summary = CompletedSummary(_results);
             if (!string.IsNullOrEmpty(summary))
@@ -842,21 +904,98 @@ namespace VeqloQuick
             }
             card.Child = list;
             stack.Children.Add(card);
+
+            // Undo, plainly: delete exactly the copies just made.
+            // Originals are never in this list.
+            if (succeeded > 0)
+            {
+                Button deleteCopies = WpfTheme.CreateGhostButton(
+                    succeeded == 1
+                        ? "Delete the copy just made"
+                        : "Delete the " + succeeded + " copies just made");
+                deleteCopies.HorizontalAlignment = HorizontalAlignment.Center;
+                deleteCopies.Margin = new Thickness(0, 10, 0, 0);
+                AutomationProperties.SetName(deleteCopies,
+                    "Delete the copies just made. Originals are not touched.");
+                TextBlock deleteStatus = new TextBlock
+                {
+                    FontSize = WpfTheme.FontSizeCaption,
+                    Foreground = WpfTheme.BrushTextSecondary,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    Visibility = Visibility.Collapsed,
+                    Margin = new Thickness(0, 6, 0, 0)
+                };
+                AutomationProperties.SetLiveSetting(deleteStatus,
+                    AutomationLiveSetting.Polite);
+                deleteCopies.Click += delegate
+                {
+                    int deleted = 0;
+                    int kept = 0;
+                    foreach (BatchResult result in _results)
+                    {
+                        if (!result.Succeeded) continue;
+                        try
+                        {
+                            if (File.Exists(result.OutputPath))
+                                File.Delete(result.OutputPath);
+                            deleted++;
+                        }
+                        catch { kept++; }
+                    }
+                    deleteCopies.IsEnabled = false;
+                    deleteStatus.Visibility = Visibility.Visible;
+                    deleteStatus.Text = kept == 0
+                        ? "Done — the " + (deleted == 1 ? "copy was" : deleted + " copies were") +
+                          " deleted. Your originals were not touched."
+                        : deleted + " deleted, " + kept + " could not be deleted " +
+                          "(they may be open in another app).";
+                    if (kept == 0)
+                    {
+                        _btnTertiary.Visibility = Visibility.Collapsed;
+                        // Keep "Back" when some files failed: deleting
+                        // the successes must not block retrying them.
+                        if (CountFailed() == 0)
+                            _btnSecondary.Visibility = Visibility.Collapsed;
+                    }
+                };
+                stack.Children.Add(deleteCopies);
+                stack.Children.Add(deleteStatus);
+            }
+
+            // Quiet brand corner: who made this, and the promise.
+            TextBlock brand = new TextBlock
+            {
+                Text = "Veqlo Quick · simple software is a right · " +
+                       "everything stayed on this computer",
+                FontSize = WpfTheme.FontSizeSmall,
+                Foreground = WpfTheme.BrushTextMuted,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 16, 0, 0)
+            };
+            stack.Children.Add(brand);
+
             _contentStack.Children.Add(stack);
             Motion.StateIn(_contentStack);
             Motion.Pop(iconDisc);
 
             _btnPrimary.Content = "Done";
+            AutomationProperties.SetName(_btnPrimary, "Done");
             _btnPrimary.IsEnabled = true;
 
             if (failed > 0 || cancelled || _results.Count < _batchFiles.Count)
             {
                 _btnSecondary.Content = "Back";
+                AutomationProperties.SetName(_btnSecondary, "Back");
                 _btnSecondary.Visibility = Visibility.Visible;
             }
             else if (succeeded == 1)
             {
                 _btnSecondary.Content = "Open file";
+                AutomationProperties.SetName(_btnSecondary, "Open file");
                 _btnSecondary.Visibility = Visibility.Visible;
             }
             else
@@ -867,6 +1006,7 @@ namespace VeqloQuick
 
             _btnSecondary.IsCancel = false;
             _btnTertiary.Content = "Show in folder";
+            AutomationProperties.SetName(_btnTertiary, "Show in folder");
             _btnTertiary.Visibility = succeeded > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -911,15 +1051,41 @@ namespace VeqloQuick
 
         // --- Drag & drop ---
 
-        private static bool IsImagePath(string path)
+        // Dropped files and folders become a file list. Folders
+        // contribute the images directly inside them (not nested
+        // subfolders — no surprise thousand-file batches). SVG is
+        // let through so the window can explain itself instead of
+        // silently ignoring the drop.
+        public static List<string> ExpandDroppedPaths(string[] dropped)
         {
-            string ext = Path.GetExtension(path);
-            if (string.IsNullOrEmpty(ext)) return false;
-            ext = ext.ToLowerInvariant();
-            return ext == ".jpg" || ext == ".jpeg" || ext == ".png" ||
-                   ext == ".webp" || ext == ".bmp" || ext == ".tif" ||
-                   ext == ".tiff" || ext == ".ico" || ext == ".gif" ||
-                   ext == ".heic" || ext == ".heif";
+            List<string> files = new List<string>();
+            if (dropped == null) return files;
+            foreach (string path in dropped)
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                    {
+                        string[] inside = Directory.GetFiles(path);
+                        Array.Sort(inside, StringComparer.OrdinalIgnoreCase);
+                        foreach (string file in inside)
+                        {
+                            if (ImageEngine.IsSupportedExtension(file) &&
+                                !files.Contains(file))
+                                files.Add(file);
+                        }
+                    }
+                    else if (File.Exists(path) &&
+                             (ImageEngine.IsSupportedExtension(path) ||
+                              ImageEngine.LooksLikeSvg(path)) &&
+                             !files.Contains(path))
+                    {
+                        files.Add(path);
+                    }
+                }
+                catch { }
+            }
+            return files;
         }
 
         private void OnDragOver(object sender, DragEventArgs e)
@@ -933,7 +1099,14 @@ namespace VeqloQuick
                 {
                     foreach (string p in paths)
                     {
-                        if (File.Exists(p) && IsImagePath(p)) { ok = true; break; }
+                        if (Directory.Exists(p) ||
+                            (File.Exists(p) &&
+                             (ImageEngine.IsSupportedExtension(p) ||
+                              ImageEngine.LooksLikeSvg(p))))
+                        {
+                            ok = true;
+                            break;
+                        }
                     }
                 }
             }
@@ -947,13 +1120,16 @@ namespace VeqloQuick
             string[] dropped = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (dropped == null || dropped.Length == 0) return;
 
-            List<string> files = new List<string>();
-            foreach (string path in dropped)
+            List<string> files = ExpandDroppedPaths(dropped);
+            if (files.Count == 0)
             {
-                if (File.Exists(path) && IsImagePath(path) && !files.Contains(path))
-                    files.Add(path);
+                MessageBox.Show(this,
+                    "No images in there. Veqlo Quick works with JPG, PNG, WebP, " +
+                    "GIF, BMP, TIFF, ICO, and HEIC or AVIF when Windows has the codec. " +
+                    "Folders contribute the images directly inside them.",
+                    "Veqlo Quick", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
             }
-            if (files.Count == 0) return;
 
             InputFiles = files;
             InspectPrimary();
@@ -962,20 +1138,7 @@ namespace VeqloQuick
 
         public static string FriendlyError(Exception ex)
         {
-            if (ex is FileNotFoundException)
-                return "The file could not be found. It may have been moved or deleted.";
-            if (ex is UnauthorizedAccessException)
-                return "Windows did not allow writing there. Try a different destination folder.";
-            if (ex is DirectoryNotFoundException)
-                return "The destination folder does not exist anymore.";
-            if (ex is IOException)
-                return "The file could not be written. It may be open in another app, or the disk may be full.";
-            if (ex is OutOfMemoryException)
-                return "This image is too large to process on this computer.";
-            if (ex is InvalidOperationException || ex is ArgumentException ||
-                ex is NotSupportedException)
-                return ex.Message;
-            return "Something went wrong while processing this image.";
+            return ImageEngine.FriendlyErrorMessage(ex);
         }
     }
 }

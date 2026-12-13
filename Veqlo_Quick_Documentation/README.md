@@ -2,7 +2,7 @@
 
 > Lightweight image utility integrated directly into Windows File Explorer's right-click context menu.
 
-Veqlo Quick is a native Windows shell utility that brings focused image operations into Windows File Explorer. The user right-clicks any supported image (JPG, PNG, WebP, BMP, TIFF, ICO), selects **Veqlo Quick >**, and chooses **Convert**, **Compress**, or **Resize**. Each action opens a compact, purpose-built dialog to complete the operation quickly and returns the user immediately to their workflow.
+Veqlo Quick is a native Windows shell utility that brings focused image operations into Windows File Explorer. The user right-clicks any supported image (JPG, PNG, WebP, GIF, BMP, TIFF, ICO, and HEIC/AVIF when Windows has the codec), selects **Veqlo Quick >**, and chooses **Convert**, **Compress**, or **Resize**. Each action opens a compact, purpose-built dialog to complete the operation quickly and returns the user immediately to their workflow.
 
 **Veqlo Quick is NOT a standalone desktop application.** There is NO dashboard, NO permanent main window, NO custom sidebar, and NO continuous background daemon.
 
@@ -25,7 +25,7 @@ Veqlo Quick is a native Windows shell utility that brings focused image operatio
 
 - **Right-Click Context Menu Hierarchy**:
   - `Veqlo Quick >`
-    - **Convert**: Format conversion across JPG, PNG, WebP, BMP, TIFF, and ICO with full color and transparency preservation, quality fidelity sliders, and custom output destinations.
+    - **Convert**: Format conversion across JPG, PNG, WebP, GIF, BMP, TIFF, and ICO with full color and transparency preservation, quality fidelity sliders, and custom output destinations.
     - **Compress**: Real image optimization with quality presets (Balanced, Maximum, Light), target file size ceiling mode (KB limit), metadata stripping toggle, and strict size reduction enforcement.
     - **Resize**: Proportional image scaling with Fit, Fill (crop), and Stretch modes, scale presets (25% to 200%), custom dimensions with aspect ratio lock, prevent upscale toggle, and auto-swap orientation for portrait photos.
     - **Inspect details**: Comprehensive image specification inspector displaying pixel dimensions, aspect ratio, megapixels, color space, DPI, camera metadata (make, model, lens, exposure, F-stop, ISO, focal length, date taken, GPS coordinates), one-click clipboard copying, and a **Strip Metadata (Privacy Clean)** action.
@@ -47,7 +47,7 @@ Veqlo Quick is a native Windows shell utility that brings focused image operatio
 ## Technical Architecture
 
 ```
-[Windows File Explorer] (Right-click JPG, PNG, WebP, BMP, TIFF, ICO)
+[Windows File Explorer] (Right-click JPG, PNG, WebP, GIF, BMP, TIFF, ICO, and HEIC/AVIF when Windows has the codec)
         │
         ├──────────────────────────────────────────┬───────────────────────────────────────────┐
         ▼ (Windows 11 Modern Menu)                 ▼ (Windows 10 / Classic Shell)              ▼ (Multi-Selection)

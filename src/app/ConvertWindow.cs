@@ -28,7 +28,8 @@ namespace VeqloQuick
             ImageFormatType.WebP,
             ImageFormatType.Bmp,
             ImageFormatType.Tiff,
-            ImageFormatType.Ico
+            ImageFormatType.Ico,
+            ImageFormatType.Gif
         };
 
         private Border _formatSegmented;
@@ -175,7 +176,8 @@ namespace VeqloQuick
                 case ImageFormatType.WebP: return "Modern · web-ready";
                 case ImageFormatType.Bmp: return "Raw bitmap";
                 case ImageFormatType.Tiff: return "Print · archive";
-                case ImageFormatType.Ico: return "Windows icon";
+                case ImageFormatType.Ico: return "Windows icon, several sizes in one file";
+                case ImageFormatType.Gif: return "256 colours · on/off transparency · still image";
                 default: return "";
             }
         }
@@ -197,8 +199,10 @@ namespace VeqloQuick
             {
                 _qualityCaption.Text = lossy
                     ? "Higher quality means a larger file."
-                    : ImageEngine.GetFormatDisplayName(_selectedTarget) +
-                      " is lossless, so quality does not apply.";
+                    : _selectedTarget == ImageFormatType.Gif
+                        ? "GIF has no quality dial: it uses a 256-colour palette."
+                        : ImageEngine.GetFormatDisplayName(_selectedTarget) +
+                          " is lossless, so quality does not apply.";
             }
 
             bool alphaSupported = _selectedTarget != ImageFormatType.Jpeg &&

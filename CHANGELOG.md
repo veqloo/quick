@@ -2,6 +2,56 @@
 
 ## 1.3.0 — Apple sheet
 
+### Compatibility (same 1.3.0, before release)
+- **GIF is a real format now**: open, convert to/from, resize, compress
+  and privacy-clean. Animated GIF/WebP/APNG are detected with their
+  frame count and the window warns that copies keep the first frame.
+- **HEIC/AVIF open through the Windows codec** (Microsoft's free HEIF
+  Image Extensions / AV1 Video Extension) and convert to JPG/PNG/WebP.
+  Without the codec, Inspect still reads the dimensions from the file
+  and explains in plain words what to install. Saving HEIC/AVIF is
+  refused honestly, never faked. SVG gets a plain explanation too.
+- **Multi-page TIFFs keep every page** in TIFF convert, compress,
+  resize and privacy-clean; other formats keep the first page, and
+  the window says which before you commit.
+- **Multi-size ICOs use their largest entry** (PNG and classic DIB
+  entries with mask transparency), list their sizes in Inspect, and
+  written ICOs carry the standard Windows sizes
+  (256/128/64/48/32/24/16 plus the source size).
+- **DPI and long paths**: the app and installer now ship a manifest
+  with PerMonitorV2 DPI awareness (no more blurry bitmap scaling at
+  125–200%) and long-path awareness; windows fit the work area and
+  scroll instead of running off small or heavily scaled screens.
+- **High contrast and reduced transparency** follow Windows: system
+  colours only, solid surfaces, no glass. Keyboard and screen-reader
+  names/live announcements cover every state.
+- Embedded colour profiles are reported in Inspect (copies are sRGB).
+  Read-only folders, locked files, full disks and over-long paths get
+  plain human errors before any work is done; very long file names
+  are trimmed honestly so copies always fit Windows limits.
+- Explorer menus (modern and classic) now also cover GIF, JFIF, HEIC,
+  HEIF and AVIF.
+
+### Added
+- **For web** compress preset: quality 82 plus camera/location data
+  removed, explained on screen and fully changeable.
+- **Delete the copies just made** on the done screen — undo that only
+  ever touches the new copies, never the originals.
+- Inspect: **copy file**, copy image at full size as PNG + bitmap
+  (never silently shrunk), and **remove photo data from all selected
+  images** at once with an honest per-file report.
+- Drag & drop accepts folders (images directly inside them) and
+  explains itself when a drop contains no images.
+- The last destination folder is remembered, always shown, and reset
+  to "same folder as the original" in one click. Same-format converts
+  are named `photo_converted.png`.
+- Headless CLI: `strip` action, `--to gif`, and inspect notes.
+- A quiet Veqlo corner: "simple software is a right" on the done
+  screen, in Inspect and in the installer, with veqlo.me as the only
+  link, only where it is natural. Still zero telemetry, accounts
+  or network calls in the app itself.
+
+
 A proper Apple-style sheet: system-grey grouped background, white
 inset groups with hairlines, native segmented control and switch,
 pill buttons, translucent material footer and one sober accent

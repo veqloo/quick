@@ -80,7 +80,12 @@ $appExe = Join-Path $TargetDir "VeqloQuick.exe"
 $associations = @(
     "HKCU:\Software\Classes\SystemFileAssociations\image\shell\VeqloQuick",
     "HKCU:\Software\Classes\SystemFileAssociations\.webp\shell\VeqloQuick",
-    "HKCU:\Software\Classes\SystemFileAssociations\.ico\shell\VeqloQuick"
+    "HKCU:\Software\Classes\SystemFileAssociations\.ico\shell\VeqloQuick",
+    "HKCU:\Software\Classes\SystemFileAssociations\.gif\shell\VeqloQuick",
+    "HKCU:\Software\Classes\SystemFileAssociations\.jfif\shell\VeqloQuick",
+    "HKCU:\Software\Classes\SystemFileAssociations\.heic\shell\VeqloQuick",
+    "HKCU:\Software\Classes\SystemFileAssociations\.heif\shell\VeqloQuick",
+    "HKCU:\Software\Classes\SystemFileAssociations\.avif\shell\VeqloQuick"
 )
 
 foreach ($assoc in $associations) {

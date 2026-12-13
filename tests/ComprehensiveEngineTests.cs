@@ -77,6 +77,20 @@ namespace VeqloQuickTests
                 Test_PreserveAlphaOffFlattens(tempDir);
                 Test_EstimateAndThumbnail(tempDir);
                 Test_OutputDirCreated(tempDir);
+                Test_GifRoundTrip(tempDir);
+                Test_AnimatedGifHonestNote(tempDir);
+                Test_ApngFrameCount(tempDir);
+                Test_MultiPageTiffPreserved(tempDir);
+                Test_IcoMultiSizeLargestUsed(tempDir);
+                Test_IcoDibEntryWithMask(tempDir);
+                Test_HeicAvifDetectionAndCodecMessage(tempDir);
+                Test_SvgExplainedNotCrashed(tempDir);
+                Test_SameFormatConvertSuffix(tempDir);
+                Test_LongFileNameTrimmed(tempDir);
+                Test_ColorProfileDetected(tempDir);
+                Test_FriendlyErrorMessages(tempDir);
+                Test_FullSizePngBytes(tempDir);
+                Test_OutputDirIsFileRefused(tempDir);
             }
             finally
             {
@@ -839,5 +853,479 @@ namespace VeqloQuickTests
             Assert(File.Exists(png), "Missing output directory is created");
         }
 
+
+        static void Test_GifRoundTrip(string dir)
+        {
+            string png = Path.Combine(dir, "gif_source.png");
+            using (Bitmap bmp = new Bitmap(120, 80, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.Transparent);
+                    g.FillRectangle(Brushes.Teal, 10, 10, 100, 60);
+                }
+                bmp.Save(png, ImageFormat.Png);
+            }
+
+            string gif = ImageEngine.Convert(png, ImageFormatType.Gif);
+            Assert(File.Exists(gif) && gif.EndsWith(".gif"), "PNG -> GIF exists");
+            Assert(ImageEngine.DetectFormat(gif) == ImageFormatType.Gif,
+                "PNG -> GIF is really GIF");
+
+            ImageInfo info = ImageEngine.Inspect(gif);
+            Assert(info.Width == 120 && info.Height == 80 && !info.IsAnimated,
+                "GIF inspected as still 120x80");
+
+            string backPng = ImageEngine.Convert(gif, ImageFormatType.Png);
+            Assert(ImageEngine.DetectFormat(backPng) == ImageFormatType.Png,
+                "GIF -> PNG is really PNG");
+
+            string clean = ImageEngine.StripMetadata(gif);
+            Assert(clean.EndsWith("_clean.gif") &&
+                   ImageEngine.DetectFormat(clean) == ImageFormatType.Gif,
+                "GIF privacy clean stays GIF");
+
+            int rw, rh;
+            string resized = ImageEngine.Resize(gif, 60, 40,
+                ResizeFitMode.Fit, false, false, out rw, out rh);
+            Assert(resized.EndsWith(".gif") && rw == 60 && rh == 40,
+                "GIF resize stays GIF at 60x40");
+
+            bool threw = false;
+            long o, n;
+            try
+            {
+                ImageEngine.CompressToTargetSize(gif, 10 * 1024, true, out o, out n);
+            }
+            catch (InvalidOperationException) { threw = true; }
+            Assert(threw, "GIF target-size compression refuses honestly");
+        }
+
+        static void Test_AnimatedGifHonestNote(string dir)
+        {
+            // Two-frame 20x20 GIF89a.
+            byte[] gifBytes = Convert.FromBase64String(
+                "R0lGODlhFAAUAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAFAAUAAAIIgABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatxoMSAAIfkEAQoAAQAsAAAAABQAFACBAAD/AAAAAAAAAAAACCIAAQgcSLCgwYMIEypcyLChw4cQI0qcSLGixYsYM2rcaDEgADs=");
+            string gif = Path.Combine(dir, "animated.gif");
+            File.WriteAllBytes(gif, gifBytes);
+
+            ImageInfo info = ImageEngine.Inspect(gif);
+            Assert(info.IsAnimated && info.FrameCount == 2,
+                "Animated GIF reports 2 frames",
+                "frames=" + info.FrameCount);
+            Assert(info.Note != null && info.Note.Contains("first frame"),
+                "Animated GIF warns copies keep the first frame");
+
+            string png = ImageEngine.Convert(gif, ImageFormatType.Png);
+            using (Image check = Image.FromFile(png))
+            {
+                Assert(check.Width == 20 && check.Height == 20,
+                    "Animated GIF converts its first frame");
+            }
+        }
+
+        static uint Crc32(byte[] data, int offset, int length)
+        {
+            uint crc = 0xFFFFFFFF;
+            for (int i = offset; i < offset + length; i++)
+            {
+                crc ^= data[i];
+                for (int bit = 0; bit < 8; bit++)
+                    crc = (crc >> 1) ^ (0xEDB88320 & (uint)-(int)(crc & 1));
+            }
+            return crc ^ 0xFFFFFFFF;
+        }
+
+        static byte[] InsertPngChunk(byte[] png, string type, byte[] chunkData)
+        {
+            // Insert right after IHDR (8 signature + 25 IHDR chunk).
+            using (MemoryStream ms = new MemoryStream())
+            {
+                ms.Write(png, 0, 33);
+                byte[] length = BitConverter.GetBytes(chunkData.Length);
+                if (BitConverter.IsLittleEndian) Array.Reverse(length);
+                ms.Write(length, 0, 4);
+                byte[] typeBytes = System.Text.Encoding.ASCII.GetBytes(type);
+                ms.Write(typeBytes, 0, 4);
+                ms.Write(chunkData, 0, chunkData.Length);
+                byte[] crcInput = new byte[4 + chunkData.Length];
+                Array.Copy(typeBytes, crcInput, 4);
+                Array.Copy(chunkData, 0, crcInput, 4, chunkData.Length);
+                byte[] crc = BitConverter.GetBytes(Crc32(crcInput, 0, crcInput.Length));
+                if (BitConverter.IsLittleEndian) Array.Reverse(crc);
+                ms.Write(crc, 0, 4);
+                ms.Write(png, 33, png.Length - 33);
+                return ms.ToArray();
+            }
+        }
+
+        static void Test_ApngFrameCount(string dir)
+        {
+            string png = Path.Combine(dir, "apng_source.png");
+            using (Bitmap bmp = new Bitmap(40, 30))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Red); }
+                bmp.Save(png, ImageFormat.Png);
+            }
+            byte[] actl = new byte[8];
+            actl[3] = 12; // 12 frames, big-endian
+            string apng = Path.Combine(dir, "animated.png");
+            File.WriteAllBytes(apng, InsertPngChunk(File.ReadAllBytes(png), "acTL", actl));
+
+            ImageInfo info = ImageEngine.Inspect(apng);
+            Assert(info.IsAnimated && info.FrameCount == 12,
+                "APNG reports 12 frames", "frames=" + info.FrameCount);
+        }
+
+        static void Test_MultiPageTiffPreserved(string dir)
+        {
+            string tiff = Path.Combine(dir, "document.tiff");
+            ImageCodecInfo encoder = null;
+            foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders())
+                if (c.FormatID == ImageFormat.Tiff.Guid) encoder = c;
+
+            using (Bitmap page1 = new Bitmap(200, 100))
+            using (Bitmap page2 = new Bitmap(200, 100))
+            using (Bitmap page3 = new Bitmap(100, 100))
+            {
+                using (Graphics g = Graphics.FromImage(page1)) { g.Clear(Color.White); }
+                using (Graphics g = Graphics.FromImage(page2)) { g.Clear(Color.LightGray); }
+                using (Graphics g = Graphics.FromImage(page3)) { g.Clear(Color.Gray); }
+                using (EncoderParameters ep = new EncoderParameters(1))
+                {
+                    ep.Param[0] = new EncoderParameter(Encoder.SaveFlag,
+                        (long)EncoderValue.MultiFrame);
+                    page1.Save(tiff, encoder, ep);
+                    ep.Param[0] = new EncoderParameter(Encoder.SaveFlag,
+                        (long)EncoderValue.FrameDimensionPage);
+                    page1.SaveAdd(page2, ep);
+                    page1.SaveAdd(page3, ep);
+                    ep.Param[0] = new EncoderParameter(Encoder.SaveFlag,
+                        (long)EncoderValue.Flush);
+                    page1.SaveAdd(ep);
+                }
+            }
+
+            ImageInfo info = ImageEngine.Inspect(tiff);
+            Assert(info.PageCount == 3, "Multi-page TIFF reports 3 pages",
+                "pages=" + info.PageCount);
+            Assert(info.Note != null && info.Note.Contains("every page"),
+                "Multi-page TIFF note promises pages are kept");
+
+            string clean = ImageEngine.StripMetadata(tiff);
+            Assert(ImageEngine.Inspect(clean).PageCount == 3,
+                "TIFF privacy clean keeps all 3 pages");
+
+            string converted = ImageEngine.Convert(tiff, ImageFormatType.Tiff);
+            Assert(converted.Contains("_converted") &&
+                   ImageEngine.Inspect(converted).PageCount == 3,
+                "TIFF -> TIFF keeps all 3 pages");
+
+            int rw, rh;
+            string resized = ImageEngine.Resize(tiff, 100, 100,
+                ResizeFitMode.Fit, false, false, out rw, out rh);
+            ImageInfo resizedInfo = ImageEngine.Inspect(resized);
+            Assert(resizedInfo.PageCount == 3 && rw == 100 && rh == 50,
+                "TIFF resize keeps all 3 pages, first page 100x50",
+                rw + "x" + rh + ", pages=" + resizedInfo.PageCount);
+
+            string png = ImageEngine.Convert(tiff, ImageFormatType.Png);
+            using (Image check = Image.FromFile(png))
+            {
+                Assert(check.Width == 200 && check.Height == 100,
+                    "TIFF -> PNG keeps the first page");
+            }
+        }
+
+        static void Test_IcoMultiSizeLargestUsed(string dir)
+        {
+            string png = Path.Combine(dir, "big_icon.png");
+            using (Bitmap bmp = new Bitmap(256, 256, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.Transparent);
+                    g.FillEllipse(Brushes.RoyalBlue, 10, 10, 236, 236);
+                }
+                bmp.Save(png, ImageFormat.Png);
+            }
+            string ico = ImageEngine.Convert(png, ImageFormatType.Ico);
+            System.Collections.Generic.List<int> sizes = ImageEngine.ReadIcoSizes(ico);
+            Assert(sizes.Contains(256) && sizes.Contains(128) &&
+                   sizes.Contains(64) && sizes.Contains(48) &&
+                   sizes.Contains(32) && sizes.Contains(24) &&
+                   sizes.Contains(16),
+                "ICO carries the standard Windows sizes",
+                string.Join(",", sizes.ConvertAll(
+                    delegate(int s) { return s.ToString(); }).ToArray()));
+
+            ImageInfo info = ImageEngine.Inspect(ico);
+            Assert(info.Width == 256 && info.Height == 256,
+                "ICO inspect uses the largest entry, not a small one",
+                info.Width + "x" + info.Height);
+            Assert(info.Note != null && info.Note.Contains("sizes"),
+                "ICO note lists its sizes");
+
+            string backPng = ImageEngine.Convert(ico, ImageFormatType.Png);
+            using (Image check = Image.FromFile(backPng))
+            {
+                Assert(check.Width == 256 && check.Height == 256,
+                    "ICO -> PNG decodes at 256x256");
+            }
+        }
+
+        static void Test_IcoDibEntryWithMask(string dir)
+        {
+            // Hand-built 2x2 ICO with a BMP/DIB entry: red pixels with
+            // zero alpha, mask says the top-left pixel is transparent.
+            using (MemoryStream ms = new MemoryStream())
+            using (BinaryWriter bw = new BinaryWriter(ms))
+            {
+                int dibSize = 40 + 2 * 2 * 4 + 4 * 2; // header+pixels+mask
+                bw.Write((ushort)0); bw.Write((ushort)1); bw.Write((ushort)1);
+                bw.Write((byte)2); bw.Write((byte)2);
+                bw.Write((byte)0); bw.Write((byte)0);
+                bw.Write((ushort)1); bw.Write((ushort)32);
+                bw.Write(dibSize);
+                bw.Write(6 + 16);
+                // BITMAPINFOHEADER, height doubled (colour + mask)
+                bw.Write(40); bw.Write(2); bw.Write(4);
+                bw.Write((ushort)1); bw.Write((ushort)32);
+                bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
+                bw.Write(0); bw.Write(0);
+                // Pixels bottom-up, BGRA, alpha 0 (mask decides)
+                for (int i = 0; i < 4; i++)
+                {
+                    bw.Write((byte)0); bw.Write((byte)0);
+                    bw.Write((byte)255); bw.Write((byte)0);
+                }
+                // Mask bottom-up: bottom row opaque, top row left transparent
+                bw.Write(new byte[] { 0x00, 0, 0, 0 });
+                bw.Write(new byte[] { 0x80, 0, 0, 0 });
+
+                string ico = Path.Combine(dir, "dib_icon.ico");
+                File.WriteAllBytes(ico, ms.ToArray());
+
+                using (Bitmap bmp = ImageEngine.LoadBitmap(ico))
+                {
+                    Assert(bmp.Width == 2 && bmp.Height == 2,
+                        "DIB ICO decodes at 2x2");
+                    Assert(bmp.GetPixel(1, 1).R > 200 &&
+                           bmp.GetPixel(1, 1).A == 255,
+                        "DIB ICO mask keeps opaque pixels opaque");
+                    Assert(bmp.GetPixel(0, 0).A == 0,
+                        "DIB ICO mask makes masked pixel transparent");
+                }
+            }
+        }
+
+        static byte[] MakeFtypFile(string brand, int width, int height)
+        {
+            using (MemoryStream ms = new MemoryStream())
+            using (BinaryWriter bw = new BinaryWriter(ms))
+            {
+                // ftyp box
+                bw.Write(new byte[] { 0, 0, 0, 24 });
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("ftyp"));
+                bw.Write(System.Text.Encoding.ASCII.GetBytes(brand));
+                bw.Write(new byte[] { 0, 0, 0, 0 });
+                bw.Write(System.Text.Encoding.ASCII.GetBytes(brand));
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("mif1"));
+                // meta box wrapping an ispe box
+                bw.Write(new byte[] { 0, 0, 0, 32 });
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("meta"));
+                bw.Write(new byte[] { 0, 0, 0, 20 });
+                bw.Write(System.Text.Encoding.ASCII.GetBytes("ispe"));
+                bw.Write(new byte[] { 0, 0, 0, 0 }); // version/flags
+                byte[] w = BitConverter.GetBytes(width);
+                byte[] h = BitConverter.GetBytes(height);
+                if (BitConverter.IsLittleEndian) { Array.Reverse(w); Array.Reverse(h); }
+                bw.Write(w); bw.Write(h);
+                return ms.ToArray();
+            }
+        }
+
+        static void Test_HeicAvifDetectionAndCodecMessage(string dir)
+        {
+            string heic = Path.Combine(dir, "iphone_photo.heic");
+            File.WriteAllBytes(heic, MakeFtypFile("heic", 4032, 3024));
+            Assert(ImageEngine.DetectFormat(heic) == ImageFormatType.Heic,
+                "HEIC detected by brand, not extension");
+
+            ImageInfo info = ImageEngine.Inspect(heic);
+            Assert(info.Width == 4032 && info.Height == 3024,
+                "HEIC dimensions read without a codec",
+                info.Width + "x" + info.Height);
+            Assert(info.Note != null && info.Note.Contains("HEIF Image Extensions"),
+                "HEIC without codec explains what to install");
+
+            bool threw = false;
+            string message = "";
+            try { ImageEngine.Convert(heic, ImageFormatType.Jpeg); }
+            catch (InvalidOperationException ex) { threw = true; message = ex.Message; }
+            Assert(threw && message.Contains("HEIF Image Extensions"),
+                "HEIC convert without codec fails with a human explanation");
+
+            string avif = Path.Combine(dir, "web_image.avif");
+            File.WriteAllBytes(avif, MakeFtypFile("avif", 1920, 1080));
+            Assert(ImageEngine.DetectFormat(avif) == ImageFormatType.Avif,
+                "AVIF detected by brand");
+            ImageInfo avifInfo = ImageEngine.Inspect(avif);
+            Assert(avifInfo.Width == 1920 && avifInfo.Height == 1080,
+                "AVIF dimensions read without a codec");
+            Assert(avifInfo.Note != null && avifInfo.Note.Contains("AV1 Video Extension"),
+                "AVIF without codec explains what to install");
+
+            bool saveThrew = false;
+            string png = Path.Combine(dir, "heic_target.png");
+            using (Bitmap bmp = new Bitmap(50, 50))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Red); }
+                bmp.Save(png, ImageFormat.Png);
+            }
+            try { ImageEngine.Convert(png, ImageFormatType.Heic); }
+            catch (NotSupportedException) { saveThrew = true; }
+            Assert(saveThrew, "Saving HEIC is refused, never faked");
+
+            Assert(ImageEngine.IsSupportedExtension("photo.jfif") &&
+                   ImageEngine.IsSupportedExtension("photo.heic") &&
+                   ImageEngine.IsSupportedExtension("photo.avif") &&
+                   ImageEngine.IsSupportedExtension("photo.gif") &&
+                   !ImageEngine.IsSupportedExtension("photo.svg"),
+                "Supported extensions include jfif/heic/avif/gif, not svg");
+        }
+
+        static void Test_SvgExplainedNotCrashed(string dir)
+        {
+            string svg = Path.Combine(dir, "logo.svg");
+            File.WriteAllText(svg,
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"></svg>");
+            Assert(ImageEngine.LooksLikeSvg(svg), "SVG recognised by content");
+            bool threw = false;
+            string message = "";
+            try { ImageEngine.Inspect(svg); }
+            catch (InvalidOperationException ex) { threw = true; message = ex.Message; }
+            Assert(threw && message.Contains("vector drawing"),
+                "SVG gets a plain explanation, not a crash");
+        }
+
+        static void Test_SameFormatConvertSuffix(string dir)
+        {
+            string png = Path.Combine(dir, "already.png");
+            using (Bitmap bmp = new Bitmap(60, 40))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Navy); }
+                bmp.Save(png, ImageFormat.Png);
+            }
+            string output = ImageEngine.Convert(png, ImageFormatType.Png);
+            Assert(Path.GetFileName(output) == "already_converted.png",
+                "Same-format convert says so in the name",
+                Path.GetFileName(output));
+        }
+
+        static void Test_LongFileNameTrimmed(string dir)
+        {
+            string longName = new string('a', 180) + "_photo";
+            string jpg = Path.Combine(dir, longName + ".jpg");
+            using (Bitmap bmp = new Bitmap(50, 50))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Green); }
+                bmp.Save(jpg, ImageFormat.Jpeg);
+            }
+            string output = ImageEngine.Convert(jpg, ImageFormatType.Png);
+            Assert(File.Exists(output) &&
+                   Path.GetFileName(output).Length <= 200,
+                "Very long names still produce a valid copy",
+                Path.GetFileName(output).Length + " chars");
+            Assert(ImageEngine.TrimBaseName(new string('x', 300), ".png").Length <= 196,
+                "TrimBaseName respects the budget");
+        }
+
+        static void Test_ColorProfileDetected(string dir)
+        {
+            string png = Path.Combine(dir, "profile_source.png");
+            using (Bitmap bmp = new Bitmap(40, 40))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Red); }
+                bmp.Save(png, ImageFormat.Png);
+            }
+            Assert(!ImageEngine.HasEmbeddedColorProfile(png, ImageFormatType.Png),
+                "Plain PNG has no colour profile");
+
+            byte[] iccp = System.Text.Encoding.ASCII.GetBytes("fake-profile\0\0xxxx");
+            string withProfile = Path.Combine(dir, "with_profile.png");
+            File.WriteAllBytes(withProfile,
+                InsertPngChunk(File.ReadAllBytes(png), "iCCP", iccp));
+            Assert(ImageEngine.HasEmbeddedColorProfile(withProfile, ImageFormatType.Png),
+                "PNG iCCP chunk detected as embedded colour profile");
+            ImageMetadata meta = ImageEngine.GetMetadata(withProfile);
+            Assert(meta.HasColorProfile, "Metadata reports the colour profile");
+        }
+
+        private class FakeIoException : IOException
+        {
+            public FakeIoException(int hresult) { HResult = hresult; }
+        }
+
+        static void Test_FriendlyErrorMessages(string dir)
+        {
+            Assert(ImageEngine.FriendlyErrorMessage(
+                new PathTooLongException()).Contains("too long"),
+                "Path-too-long explained plainly");
+            Assert(ImageEngine.FriendlyErrorMessage(
+                new UnauthorizedAccessException()).Contains("read-only"),
+                "Permission error explained plainly");
+            IOException locked = new FakeIoException(unchecked((int)0x80070020));
+            Assert(ImageEngine.FriendlyErrorMessage(locked)
+                .Contains("open in another app"),
+                "Locked file explained plainly");
+            IOException full = new FakeIoException(unchecked((int)0x80070070));
+            Assert(ImageEngine.FriendlyErrorMessage(full)
+                .Contains("free space"),
+                "Disk-full explained plainly");
+            Assert(ImageEngine.FriendlyErrorMessage(
+                new FileNotFoundException("cwebp.exe not found next to Veqlo Quick."))
+                .Contains("cwebp"),
+                "Missing WebP helper message is not masked");
+        }
+
+        static void Test_FullSizePngBytes(string dir)
+        {
+            string jpg = Path.Combine(dir, "clipboard.jpg");
+            using (Bitmap bmp = new Bitmap(3000, 2000))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.SteelBlue); }
+                bmp.Save(jpg, ImageFormat.Jpeg);
+            }
+            byte[] png = ImageEngine.GetPngBytes(jpg);
+            using (MemoryStream ms = new MemoryStream(png))
+            using (Image check = Image.FromStream(ms))
+            {
+                Assert(check.Width == 3000 && check.Height == 2000,
+                    "Clipboard PNG keeps full size, never shrunk",
+                    check.Width + "x" + check.Height);
+            }
+        }
+
+        static void Test_OutputDirIsFileRefused(string dir)
+        {
+            string jpg = Path.Combine(dir, "dest_test.jpg");
+            using (Bitmap bmp = new Bitmap(50, 50))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) { g.Clear(Color.Red); }
+                bmp.Save(jpg, ImageFormat.Jpeg);
+            }
+            string notAFolder = Path.Combine(dir, "not_a_folder.txt");
+            File.WriteAllText(notAFolder, "x");
+            bool threw = false;
+            string message = "";
+            try
+            {
+                ImageEngine.Convert(jpg, ImageFormatType.Png, 90, true, notAFolder);
+            }
+            catch (InvalidOperationException ex) { threw = true; message = ex.Message; }
+            Assert(threw && message.Contains("not a folder"),
+                "Destination that is a file is refused plainly");
+        }
     }
 }

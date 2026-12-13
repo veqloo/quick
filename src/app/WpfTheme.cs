@@ -35,6 +35,7 @@ namespace VeqloQuick
         public const int DWMWA_CAPTION_COLOR = 35;
 
         public static bool IsDarkMode = false;
+        public static bool IsHighContrast = false;
 
         // Shape tokens. Concentric: window > group (12) > control (10).
         public const double RadiusCard = 14;
@@ -88,6 +89,7 @@ namespace VeqloQuick
         public static SolidColorBrush BrushSwitchOn;
         public static SolidColorBrush BrushGlassEdge;
         public static SolidColorBrush BrushGlassSpecular;
+        public static SolidColorBrush BrushOnAccent;
 
         public static FontFamily FontDisplay;
         public static FontFamily FontText;
@@ -139,6 +141,7 @@ namespace VeqloQuick
             BrushSwitchOn = new SolidColorBrush();
             BrushGlassEdge = new SolidColorBrush();
             BrushGlassSpecular = new SolidColorBrush();
+            BrushOnAccent = new SolidColorBrush(Colors.White);
 
             FontDisplay = new FontFamily("Segoe UI Variable Display, Segoe UI");
             FontText = new FontFamily("Segoe UI Variable Text, Segoe UI");
@@ -174,6 +177,14 @@ namespace VeqloQuick
         public static void RefreshTheme()
         {
             IsDarkMode = ReadWindowsDarkMode();
+            try { IsHighContrast = SystemParameters.HighContrast; }
+            catch { IsHighContrast = false; }
+
+            if (IsHighContrast)
+            {
+                RefreshHighContrastTheme();
+                return;
+            }
 
             // Apple system palette, neutral: grouped grey background,
             // white groups, black/white text, one sober accent
@@ -247,6 +258,88 @@ namespace VeqloQuick
                 BrushAccentFill.Color = Rgb(0, 122, 255);
                 BrushSwitchOn.Color = Rgb(0, 122, 255);
             }
+
+            BrushOnAccent.Color = Colors.White;
+
+            // Windows "Transparency effects" off means the person
+            // asked for solid surfaces: the glass bar goes opaque
+            // and its specular edge disappears.
+            if (!ReadWindowsTransparency())
+            {
+                Color floating = BrushFloating.Color;
+                BrushFloating.Color = Color.FromRgb(floating.R, floating.G, floating.B);
+                BrushGlassEdge.Color = Colors.Transparent;
+                BrushGlassSpecular.Color = Colors.Transparent;
+            }
+        }
+
+        // High contrast is the person's own palette, chosen in
+        // Windows. Respect it completely: system colours only, no
+        // translucency, no glass, visible borders everywhere.
+        private static void RefreshHighContrastTheme()
+        {
+            Color window = SystemColors.WindowColor;
+            Color windowText = SystemColors.WindowTextColor;
+            Color highlight = SystemColors.HighlightColor;
+            Color highlightText = SystemColors.HighlightTextColor;
+            Color grayText = SystemColors.GrayTextColor;
+            Color buttonFace = SystemColors.ControlColor;
+            Color buttonText = SystemColors.ControlTextColor;
+
+            BrushBackground.Color = window;
+            BrushSurface.Color = window;
+            BrushSurfaceHover.Color = buttonFace;
+            // Not Highlight: label text sits on these surfaces, and
+            // WindowText on Highlight is unreadable in some themes.
+            BrushSurfaceSelected.Color = buttonFace;
+            BrushControlFill.Color = buttonFace;
+            BrushBorder.Color = windowText;
+            BrushBorderHover.Color = windowText;
+            BrushBorderSelected.Color = highlight;
+            BrushTextPrimary.Color = windowText;
+            BrushTextSecondary.Color = windowText;
+            BrushTextMuted.Color = grayText;
+            BrushAccent.Color = highlight;
+            BrushAccentHover.Color = highlight;
+            BrushAccentPressed.Color = highlight;
+            BrushAccentMuted.Color = buttonFace;
+            BrushSuccess.Color = windowText;
+            BrushSuccessMuted.Color = buttonFace;
+            BrushWarning.Color = windowText;
+            BrushWarningMuted.Color = buttonFace;
+            BrushError.Color = windowText;
+            BrushErrorHover.Color = windowText;
+            BrushErrorMuted.Color = buttonFace;
+            BrushSeparator.Color = windowText;
+            BrushSegmentTrack.Color = buttonFace;
+            BrushSegmentSelected.Color = window;
+            BrushFieldFill.Color = window;
+            BrushFloating.Color = window;
+            BrushGlassEdge.Color = Colors.Transparent;
+            BrushGlassSpecular.Color = Colors.Transparent;
+            BrushAccentFill.Color = highlight;
+            BrushSwitchOn.Color = highlight;
+            // Text on the accent fill: Windows pairs Highlight with
+            // HighlightText in every high-contrast theme.
+            BrushOnAccent.Color = highlightText;
+        }
+
+        private static bool ReadWindowsTransparency()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("EnableTransparency");
+                        if (val is int) return ((int)val != 0);
+                    }
+                }
+            }
+            catch { }
+            return true;
         }
 
         private static Color Rgb(byte r, byte g, byte b)
@@ -325,7 +418,7 @@ namespace VeqloQuick
                 : (Brush)BrushSurfaceHover;
             Brush pressed = primary ? (Brush)BrushAccentPressed : danger ? (Brush)BrushErrorHover
                 : (Brush)BrushSurfaceSelected;
-            Brush text = primary || danger ? (Brush)Brushes.White
+            Brush text = primary || danger ? (Brush)BrushOnAccent
                 : ghost ? (Brush)BrushAccent : (Brush)BrushTextPrimary;
 
             ControlTemplate template = new ControlTemplate(typeof(Button));
@@ -1147,7 +1240,18 @@ namespace VeqloQuick
             win.UseLayoutRounding = true;
             win.SnapsToDevicePixels = true;
             win.SizeToContent = SizeToContent.Height;
-            win.MaxHeight = 760;
+            // Fit the work area at any display scaling (100-200%):
+            // content scrolls instead of the window running off
+            // the bottom of a small or heavily scaled screen.
+            try
+            {
+                double workHeight = SystemParameters.WorkArea.Height;
+                win.MaxHeight = Math.Max(420, Math.Min(760, workHeight - 32));
+                double workWidth = SystemParameters.WorkArea.Width;
+                if (win.Width > workWidth - 32)
+                    win.Width = Math.Max(360, workWidth - 32);
+            }
+            catch { win.MaxHeight = 760; }
 
             TextOptions.SetTextFormattingMode(win, TextFormattingMode.Display);
             TextOptions.SetTextRenderingMode(win, TextRenderingMode.ClearType);
@@ -1188,6 +1292,8 @@ namespace VeqloQuick
                 DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
                 // Blend the title bar into the grouped background so the
                 // sheet reads as one surface. COLORREF is 0x00BBGGRR.
+                // In high contrast, leave the title bar to Windows.
+                if (IsHighContrast) return;
                 Color bg = BrushBackground.Color;
                 int caption = bg.R | (bg.G << 8) | (bg.B << 16);
                 DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref caption, sizeof(int));
