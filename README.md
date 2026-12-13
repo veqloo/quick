@@ -32,8 +32,9 @@ existing files (`photo (1).png`, `photo (2).png`, …). Phone photos are
 rotated the right way up automatically. You can also drop images onto any
 Veqlo Quick window, and it remembers your last choices.
 
-The interface follows your Windows light/dark theme and is fully usable
-with the keyboard.
+The interface is a calm native sheet — grouped lists, one violet accent,
+a floating action bar — that follows your Windows light/dark theme and
+is fully usable with the keyboard.
 
 ## Install
 

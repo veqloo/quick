@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Effects;
 using ShapePath = System.Windows.Shapes.Path;
 
 namespace VeqloQuick
@@ -55,7 +56,11 @@ namespace VeqloQuick
         private List<BatchResult> _results = new List<BatchResult>();
         private CancellationTokenSource _cancellation;
         private bool _closeAfterBatch;
+        private bool _batchFinished;
+        private bool _firstOptionsShow = true;
+        private List<string> _batchFiles = new List<string>();
         private int _estimateGeneration;
+        private System.Threading.Timer _estimateTimer;
 
         protected QuickWindow(List<string> files, string title, string subtitle,
             string iconGeometry, string primaryText, string processingVerb)
@@ -69,14 +74,15 @@ namespace VeqloQuick
             State = WindowStateKind.Options;
 
             Title = "Veqlo Quick — " + title;
-            Width = 560;
-            MinWidth = 520;
+            Width = 500;
+            MinWidth = 460;
             WpfTheme.ApplyToWindow(this);
             AllowDrop = true;
 
             InspectPrimary();
             BuildLayout();
             ShowOptionsState();
+            Loaded += delegate { Motion.MaterializeIn((FrameworkElement)Content); };
 
             DragOver += OnDragOver;
             Drop += OnDrop;
@@ -125,38 +131,22 @@ namespace VeqloQuick
 
         private void BuildLayout()
         {
-            Grid root = new Grid { Margin = new Thickness(28, 24, 28, 24) };
+            Grid root = new Grid { Margin = new Thickness(20, 22, 20, 16) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // Header: tinted icon disc + title + subtitle
-            Grid header = new Grid { Margin = new Thickness(0, 0, 0, 18) };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            // Header: large title like an iOS sheet, quiet subtitle.
+            Grid header = new Grid { Margin = new Thickness(4, 0, 4, 20) };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            Border iconDisc = new Border
-            {
-                Width = 42,
-                Height = 42,
-                CornerRadius = new CornerRadius(21),
-                Background = WpfTheme.BrushAccentMuted,
-                Margin = new Thickness(0, 0, 14, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            ShapePath icon = LucideIcons.CreatePath(_iconGeometry, WpfTheme.BrushAccent, 20, 1.8);
-            icon.HorizontalAlignment = HorizontalAlignment.Center;
-            icon.VerticalAlignment = VerticalAlignment.Center;
-            iconDisc.Child = icon;
-            Grid.SetColumn(iconDisc, 0);
-            header.Children.Add(iconDisc);
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             StackPanel titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             titleStack.Children.Add(new TextBlock
             {
                 Text = HeaderTitle(),
                 FontSize = WpfTheme.FontSizeTitle,
-                FontWeight = FontWeights.SemiBold,
+                FontWeight = FontWeights.Bold,
                 FontFamily = WpfTheme.FontDisplay,
                 Foreground = WpfTheme.BrushTextPrimary
             });
@@ -166,9 +156,9 @@ namespace VeqloQuick
                 FontSize = WpfTheme.FontSizeSubtitle,
                 Foreground = WpfTheme.BrushTextSecondary,
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 2, 0, 0)
+                Margin = new Thickness(0, 4, 16, 0)
             });
-            Grid.SetColumn(titleStack, 1);
+            Grid.SetColumn(titleStack, 0);
             header.Children.Add(titleStack);
 
             Grid.SetRow(header, 0);
@@ -184,14 +174,19 @@ namespace VeqloQuick
             Grid.SetRow(scroller, 1);
             root.Children.Add(scroller);
 
-            // Footer
-            Grid footer = new Grid { Margin = new Thickness(0, 18, 0, 0) };
+            // Footer: floating capsule action bar above the grouped
+            // content (the control layer), not a flat button row.
+            Border floatingBar = WpfTheme.CreateFloatingBar();
+            floatingBar.Margin = new Thickness(0, 16, 0, 0);
+
+            Grid footer = new Grid();
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            _btnTertiary = WpfTheme.CreateGhostButton("Show in Folder");
+            _btnTertiary = WpfTheme.CreateGhostButton("Show in folder");
             _btnTertiary.Visibility = Visibility.Collapsed;
+            _btnTertiary.VerticalAlignment = VerticalAlignment.Center;
             _btnTertiary.Click += delegate { OnTertiaryClick(); };
             Grid.SetColumn(_btnTertiary, 0);
             footer.Children.Add(_btnTertiary);
@@ -199,7 +194,7 @@ namespace VeqloQuick
             StackPanel rightButtons = new StackPanel { Orientation = Orientation.Horizontal };
 
             _btnSecondary = WpfTheme.CreateSecondaryButton("Cancel");
-            _btnSecondary.Margin = new Thickness(0, 0, 10, 0);
+            _btnSecondary.Margin = new Thickness(0, 0, 8, 0);
             _btnSecondary.IsCancel = true;
             _btnSecondary.Click += delegate { OnSecondaryClick(); };
             rightButtons.Children.Add(_btnSecondary);
@@ -211,9 +206,10 @@ namespace VeqloQuick
 
             Grid.SetColumn(rightButtons, 2);
             footer.Children.Add(rightButtons);
+            floatingBar.Child = footer;
 
-            Grid.SetRow(footer, 2);
-            root.Children.Add(footer);
+            Grid.SetRow(floatingBar, 2);
+            root.Children.Add(floatingBar);
 
             Content = root;
         }
@@ -263,14 +259,20 @@ namespace VeqloQuick
             _btnSecondary.IsCancel = true;
             _btnSecondary.Visibility = Visibility.Visible;
             _btnTertiary.Visibility = Visibility.Collapsed;
+            // First show is covered by the window materialize; a
+            // second fade/translate under it just blurs the text.
+            if (_firstOptionsShow) _firstOptionsShow = false;
+            else Motion.StateIn(_contentStack);
         }
 
         private Border BuildFileBar()
         {
-            Border bar = WpfTheme.CreateCard();
-            bar.Padding = new Thickness(12, 10, 14, 10);
-            bar.Margin = new Thickness(0, 0, 0, 16);
-
+            // File group: white inset card, photo thumbnail, name
+            // and facts, like the top group in Settings.
+            Border bar = WpfTheme.CreateGroup();
+            bar.Margin = new Thickness(0, 0, 0, 24);
+            bar.Padding = new Thickness(14);
+            Grid layers = new Grid();
             Grid grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -278,27 +280,30 @@ namespace VeqloQuick
             // Thumbnail (or a quiet placeholder while it loads / if it fails)
             Border thumbBorder = new Border
             {
-                Width = 46,
-                Height = 46,
+                Width = 56,
+                Height = 56,
                 CornerRadius = new CornerRadius(12),
-                Background = WpfTheme.BrushControlFill,
-                Margin = new Thickness(0, 0, 12, 0),
+                BorderThickness = new Thickness(0),
+                Background = WpfTheme.BrushSegmentTrack,
+                Margin = new Thickness(0, 0, 14, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 ClipToBounds = true
             };
             Image thumb = new Image
             {
-                Width = 46,
-                Height = 46,
+                Width = 56,
+                Height = 56,
                 Stretch = Stretch.UniformToFill
             };
-            thumb.Clip = new RectangleGeometry(new Rect(0, 0, 46, 46), 12, 12);
+            thumb.Clip = new RectangleGeometry(new Rect(0, 0, 56, 56), 12, 12);
             thumbBorder.Child = thumb;
             Grid.SetColumn(thumbBorder, 0);
             grid.Children.Add(thumbBorder);
 
             if (InputFiles.Count > 0)
+            {
                 LoadThumbnailAsync(InputFiles[0], thumb);
+            }
 
             StackPanel textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
 
@@ -328,27 +333,33 @@ namespace VeqloQuick
                 metaLine = InspectError ?? "";
             }
 
-            textStack.Children.Add(new TextBlock
+            TextBlock nameBlock = new TextBlock
             {
                 Text = nameLine,
-                FontSize = WpfTheme.FontSizeBody,
+                ToolTip = InputFiles.Count == 1 ? InputFiles[0] : nameLine,
+                FontSize = 16,
                 FontWeight = FontWeights.SemiBold,
+                FontFamily = WpfTheme.FontDisplay,
                 Foreground = WpfTheme.BrushTextPrimary,
                 TextTrimming = TextTrimming.CharacterEllipsis
-            });
-            textStack.Children.Add(new TextBlock
+            };
+            AutomationProperties.SetName(nameBlock, nameLine);
+            textStack.Children.Add(nameBlock);
+            textStack.Children.Add(WpfTheme.Tabular(new TextBlock
             {
                 Text = metaLine,
+                ToolTip = metaLine,
                 FontSize = WpfTheme.FontSizeCaption,
                 Foreground = InspectError != null && PrimaryInfo == null
                     ? WpfTheme.BrushError : WpfTheme.BrushTextSecondary,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 2, 0, 0)
-            });
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 3, 0, 0)
+            }));
 
             Grid.SetColumn(textStack, 1);
             grid.Children.Add(textStack);
-            bar.Child = grid;
+            layers.Children.Add(grid);
+            bar.Child = layers;
             return bar;
         }
 
@@ -358,7 +369,7 @@ namespace VeqloQuick
             {
                 try
                 {
-                    byte[] png = ImageEngine.GetThumbnailPngBytes(file, 138);
+                    byte[] png = ImageEngine.GetThumbnailPngBytes(file, 156);
                     Dispatcher.BeginInvoke((Action)delegate
                     {
                         try
@@ -390,16 +401,19 @@ namespace VeqloQuick
             {
                 Text = "Save to",
                 FontSize = WpfTheme.FontSizeBody,
+                FontWeight = FontWeights.Medium,
                 Foreground = WpfTheme.BrushTextPrimary
             });
             _destinationLabel = new TextBlock
             {
                 Text = string.IsNullOrEmpty(CustomOutputDir)
                     ? "Same folder as the original" : CustomOutputDir,
-                FontSize = WpfTheme.FontSizeSmall,
+                ToolTip = string.IsNullOrEmpty(CustomOutputDir)
+                    ? "Same folder as the original" : CustomOutputDir,
+                FontSize = WpfTheme.FontSizeCaption,
                 Foreground = WpfTheme.BrushTextSecondary,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 1, 12, 0)
+                Margin = new Thickness(0, 2, 12, 0)
             };
             textStack.Children.Add(_destinationLabel);
             Grid.SetColumn(textStack, 0);
@@ -415,6 +429,7 @@ namespace VeqloQuick
                 {
                     CustomOutputDir = picked;
                     _destinationLabel.Text = picked;
+                    _destinationLabel.ToolTip = picked;
                 }
             };
             Grid.SetColumn(browse, 1);
@@ -424,16 +439,23 @@ namespace VeqloQuick
 
         protected static Border Divider()
         {
-            return new Border
-            {
-                Height = 1,
-                Background = WpfTheme.BrushBorder,
-                Margin = new Thickness(0, 12, 0, 12)
-            };
+            return WpfTheme.CreateHairline();
         }
 
         // Honest size estimate: encodes the first image for real, debounced,
         // and only applies the result if the options have not changed since.
+        // Invalidate any pending estimate (e.g. a mode switch that
+        // sets the label itself must not be overwritten later).
+        protected void CancelEstimate()
+        {
+            _estimateGeneration++;
+            if (_estimateTimer != null)
+            {
+                _estimateTimer.Dispose();
+                _estimateTimer = null;
+            }
+        }
+
         protected void RequestEstimate(TextBlock label, Func<long> computeEstimate,
             Func<long, string> formatEstimate)
         {
@@ -441,12 +463,18 @@ namespace VeqloQuick
             int generation = ++_estimateGeneration;
             label.Text = "Estimating size…";
 
-            System.Threading.Timer timer = null;
-            timer = new System.Threading.Timer(delegate
+            // One reusable timer, re-armed per request. Dragging the
+            // quality slider used to enqueue a full encode per tick;
+            // now only the final value is ever computed, and the
+            // generation is checked before computing, not just
+            // before painting.
+            if (_estimateTimer != null) _estimateTimer.Dispose();
+            _estimateTimer = new System.Threading.Timer(delegate
             {
-                timer.Dispose();
+                if (generation != _estimateGeneration) return;
                 ThreadPool.QueueUserWorkItem(delegate
                 {
+                    if (generation != _estimateGeneration) return;
                     try
                     {
                         long size = computeEstimate();
@@ -501,9 +529,26 @@ namespace VeqloQuick
             }
             else if (State == WindowStateKind.Completed || State == WindowStateKind.Error)
             {
-                // "Back" when there were failures, otherwise "Open File".
-                if (CountFailed() > 0)
+                // "Back" when there were failures, otherwise "Open file".
+                if (CountFailed() > 0 || _results.Count < _batchFiles.Count)
                 {
+                    // Retry only what failed or never ran; reprocessing
+                    // the successes just makes suffixed duplicates.
+                    List<string> retry = new List<string>();
+                    foreach (BatchResult r in _results)
+                    {
+                        if (!r.Succeeded) retry.Add(r.SourcePath);
+                    }
+                    foreach (string f in _batchFiles)
+                    {
+                        bool seen = false;
+                        foreach (BatchResult r in _results)
+                        {
+                            if (r.SourcePath == f) { seen = true; break; }
+                        }
+                        if (!seen) retry.Add(f);
+                    }
+                    if (retry.Count > 0) InputFiles = retry;
                     InspectPrimary();
                     ShowOptionsState();
                 }
@@ -540,30 +585,33 @@ namespace VeqloQuick
             _results = new List<BatchResult>();
             _cancellation = new CancellationTokenSource();
             _closeAfterBatch = false;
+            _batchFinished = false;
+            CancelEstimate();
 
             List<string> files = new List<string>(InputFiles);
+            _batchFiles = files;
             CancellationToken token = _cancellation.Token;
 
             _contentStack.Children.Clear();
 
-            StackPanel progressStack = new StackPanel { Margin = new Thickness(0, 26, 0, 10) };
+            StackPanel progressStack = new StackPanel { Margin = new Thickness(0, 34, 0, 18) };
 
             TextBlock status = new TextBlock
             {
                 Text = _processingVerb + "…",
-                FontSize = 15,
+                FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = WpfTheme.BrushTextPrimary,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
-                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 0, 0, 18)
             };
             progressStack.Children.Add(status);
 
             ModernProgressBarControl progress = new ModernProgressBarControl
             {
-                Width = 400,
+                Width = 340,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Minimum = 0,
                 Maximum = Math.Max(1, files.Count),
@@ -579,8 +627,9 @@ namespace VeqloQuick
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 12, 0, 0)
             };
-            progressStack.Children.Add(count);
+            progressStack.Children.Add(WpfTheme.Tabular(count));
             _contentStack.Children.Add(progressStack);
+            Motion.StateIn(_contentStack);
 
             _btnPrimary.Content = "Working…";
             _btnPrimary.IsEnabled = false;
@@ -599,6 +648,7 @@ namespace VeqloQuick
                     Dispatcher.BeginInvoke((Action)delegate
                     {
                         status.Text = _processingVerb + " " + fileName + "…";
+                        status.ToolTip = file;
                     });
 
                     BatchResult result = new BatchResult { SourcePath = file };
@@ -623,15 +673,29 @@ namespace VeqloQuick
                     });
                 }
 
-                bool cancelled = token.IsCancellationRequested;
+                bool cancelled = token.IsCancellationRequested &&
+                    _results.Count < files.Count;
                 Dispatcher.BeginInvoke((Action)delegate
                 {
+                    _batchFinished = true;
                     if (_closeAfterBatch)
                     {
                         Close();
                         return;
                     }
-                    ShowCompletedState(cancelled);
+                    // Let the bar actually reach full before the
+                    // completed state replaces it.
+                    progress.Value = files.Count;
+                    System.Threading.Timer hold = null;
+                    hold = new System.Threading.Timer(delegate
+                    {
+                        hold.Dispose();
+                        Dispatcher.BeginInvoke((Action)delegate
+                        {
+                            if (State == WindowStateKind.Processing)
+                                ShowCompletedState(cancelled);
+                        });
+                    }, null, 320, Timeout.Infinite);
                 });
             });
         }
@@ -646,9 +710,11 @@ namespace VeqloQuick
 
         private void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            if (State == WindowStateKind.Processing)
+            if (State == WindowStateKind.Processing && !_batchFinished)
             {
-                // Never kill a batch mid-file: cancel between files, then close.
+                // Never kill a batch mid-file: cancel between files,
+                // then close. Once finished, Close() must go through
+                // (it used to re-enter here and cancel itself forever).
                 e.Cancel = true;
                 RequestCancel(true);
             }
@@ -669,9 +735,9 @@ namespace VeqloQuick
             bool allOk = failed == 0 && !cancelled;
             Border iconDisc = new Border
             {
-                Width = 52,
-                Height = 52,
-                CornerRadius = new CornerRadius(26),
+                Width = 48,
+                Height = 48,
+                CornerRadius = new CornerRadius(24),
                 Background = allOk ? WpfTheme.BrushSuccessMuted
                     : succeeded > 0 ? WpfTheme.BrushWarningMuted : WpfTheme.BrushErrorMuted,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -681,7 +747,7 @@ namespace VeqloQuick
                 allOk ? LucideIcons.Check : succeeded > 0 ? LucideIcons.Info : LucideIcons.X,
                 allOk ? WpfTheme.BrushSuccess
                     : succeeded > 0 ? WpfTheme.BrushWarning : WpfTheme.BrushError,
-                24, 2.2);
+                28, 2.4);
             icon.HorizontalAlignment = HorizontalAlignment.Center;
             icon.VerticalAlignment = VerticalAlignment.Center;
             iconDisc.Child = icon;
@@ -719,8 +785,8 @@ namespace VeqloQuick
             }
 
             // Result list: what was created, and what failed and why.
-            Border card = WpfTheme.CreateCard();
-            card.Padding = new Thickness(16, 12, 16, 12);
+            Border card = WpfTheme.CreateGroup();
+            card.Padding = new Thickness(0, 6, 0, 6);
             StackPanel list = new StackPanel();
             int shown = 0;
             foreach (BatchResult result in _results)
@@ -746,10 +812,11 @@ namespace VeqloQuick
                     list.Children.Add(new TextBlock
                     {
                         Text = line,
-                        FontSize = WpfTheme.FontSizeCaption,
+                        ToolTip = result.OutputPath,
+                        FontSize = 13,
                         Foreground = WpfTheme.BrushTextPrimary,
                         TextTrimming = TextTrimming.CharacterEllipsis,
-                        Margin = new Thickness(0, 3, 0, 3)
+                        Margin = new Thickness(0, 5, 0, 5)
                     });
                 }
                 else
@@ -776,18 +843,20 @@ namespace VeqloQuick
             card.Child = list;
             stack.Children.Add(card);
             _contentStack.Children.Add(stack);
+            Motion.StateIn(_contentStack);
+            Motion.Pop(iconDisc);
 
             _btnPrimary.Content = "Done";
             _btnPrimary.IsEnabled = true;
 
-            if (failed > 0 || cancelled)
+            if (failed > 0 || cancelled || _results.Count < _batchFiles.Count)
             {
                 _btnSecondary.Content = "Back";
                 _btnSecondary.Visibility = Visibility.Visible;
             }
             else if (succeeded == 1)
             {
-                _btnSecondary.Content = "Open File";
+                _btnSecondary.Content = "Open file";
                 _btnSecondary.Visibility = Visibility.Visible;
             }
             else
@@ -797,7 +866,7 @@ namespace VeqloQuick
             _btnSecondary.IsEnabled = true;
 
             _btnSecondary.IsCancel = false;
-            _btnTertiary.Content = "Show in Folder";
+            _btnTertiary.Content = "Show in folder";
             _btnTertiary.Visibility = succeeded > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -842,10 +911,33 @@ namespace VeqloQuick
 
         // --- Drag & drop ---
 
+        private static bool IsImagePath(string path)
+        {
+            string ext = Path.GetExtension(path);
+            if (string.IsNullOrEmpty(ext)) return false;
+            ext = ext.ToLowerInvariant();
+            return ext == ".jpg" || ext == ".jpeg" || ext == ".png" ||
+                   ext == ".webp" || ext == ".bmp" || ext == ".tif" ||
+                   ext == ".tiff" || ext == ".ico" || ext == ".gif" ||
+                   ext == ".heic" || ext == ".heif";
+        }
+
         private void OnDragOver(object sender, DragEventArgs e)
         {
-            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
-                ? DragDropEffects.Copy : DragDropEffects.None;
+            bool ok = false;
+            if (State != WindowStateKind.Processing &&
+                e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                string[] paths = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (paths != null)
+                {
+                    foreach (string p in paths)
+                    {
+                        if (File.Exists(p) && IsImagePath(p)) { ok = true; break; }
+                    }
+                }
+            }
+            e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         }
 
@@ -858,7 +950,8 @@ namespace VeqloQuick
             List<string> files = new List<string>();
             foreach (string path in dropped)
             {
-                if (File.Exists(path) && !files.Contains(path)) files.Add(path);
+                if (File.Exists(path) && IsImagePath(path) && !files.Contains(path))
+                    files.Add(path);
             }
             if (files.Count == 0) return;
 

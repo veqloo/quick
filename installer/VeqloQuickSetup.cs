@@ -19,11 +19,82 @@ using ShapePath = System.Windows.Shapes.Path;
 [assembly: System.Reflection.AssemblyDescription("Installs Veqlo Quick, the File Explorer image utility by Veqlo.")]
 [assembly: System.Reflection.AssemblyCompany("Veqlo")]
 [assembly: System.Reflection.AssemblyProduct("Veqlo Quick")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
 
 namespace VeqloQuickSetup
 {
+
+    // Minimal Apple-style spring motion for the installer (same physics
+    // as src/app/Spring.cs; duplicated because setup is one file).
+    // Press feedback on pointer-down, interruptible, velocity-carrying.
+    public static class SetupMotion
+    {
+        private sealed class Spring
+        {
+            private double _v, _vel, _target, _damping = 1, _response = 0.35;
+            private bool _running;
+            private TimeSpan _last;
+            private readonly Action<double> _apply;
+            public Spring(double initial, Action<double> apply) { _v = _target = initial; _apply = apply; }
+            public void To(double target, double damping, double response)
+            {
+                _target = target; _damping = damping; _response = response;
+                try { if (!SystemParameters.ClientAreaAnimation) { _v = target; _vel = 0; _apply(_v); return; } }
+                catch { }
+                if (!_running) { _running = true; _last = TimeSpan.Zero; CompositionTarget.Rendering += Tick; }
+            }
+            private void Tick(object sender, EventArgs e)
+            {
+                TimeSpan now = ((RenderingEventArgs)e).RenderingTime;
+                if (_last == TimeSpan.Zero) { _last = now; return; }
+                double dt = Math.Min(0.064, (now - _last).TotalSeconds); _last = now;
+                if (dt <= 0) return;
+                double omega = 2 * Math.PI / _response;
+                int steps = Math.Max(1, (int)Math.Ceiling(dt / (1.0 / 480)));
+                double h = dt / steps;
+                for (int i = 0; i < steps; i++)
+                {
+                    _vel += (-omega * omega * (_v - _target) - 2 * _damping * omega * _vel) * h;
+                    _v += _vel * h;
+                }
+                if (Math.Abs(_v - _target) < 0.001 && Math.Abs(_vel) < 0.01)
+                {
+                    _v = _target; _vel = 0; _apply(_v);
+                    _running = false; CompositionTarget.Rendering -= Tick; return;
+                }
+                _apply(_v);
+            }
+        }
+
+        public static void Press(FrameworkElement el)
+        {
+            ScaleTransform scale = new ScaleTransform(1, 1);
+            el.RenderTransform = scale;
+            el.RenderTransformOrigin = new Point(0.5, 0.5);
+            Spring spring = new Spring(1, delegate(double v) { scale.ScaleX = v; scale.ScaleY = v; });
+            bool pressed = false;
+            el.PreviewMouseLeftButtonDown += delegate { if (el.IsEnabled) { pressed = true; spring.To(0.97, 1.0, 0.18); } };
+            el.PreviewMouseLeftButtonUp += delegate { if (pressed) { pressed = false; spring.To(1.0, 0.8, 0.32); } };
+            el.MouseLeave += delegate { if (pressed) { pressed = false; spring.To(1.0, 1.0, 0.3); } };
+        }
+
+        public static void Materialize(FrameworkElement el)
+        {
+            ScaleTransform scale = new ScaleTransform(0.965, 0.965);
+            el.RenderTransform = scale;
+            el.RenderTransformOrigin = new Point(0.5, 0.5);
+            el.Opacity = 0;
+            Spring spring = new Spring(0, delegate(double t)
+            {
+                double sc = 0.965 + 0.035 * t;
+                scale.ScaleX = sc; scale.ScaleY = sc;
+                el.Opacity = Math.Max(0, Math.Min(1, t));
+            });
+            spring.To(1, 1.0, 0.42);
+        }
+    }
+
     public static class SetupTheme
     {
         [DllImport("dwmapi.dll")]
@@ -70,6 +141,12 @@ namespace VeqloQuickSetup
         public static SolidColorBrush BrushSuccess;
         public static SolidColorBrush BrushError;
         public static SolidColorBrush BrushErrorHover;
+        public static SolidColorBrush BrushSeparator;
+        public static SolidColorBrush BrushFill;
+        public static SolidColorBrush BrushFloating;
+        public static SolidColorBrush BrushAccentFill;
+        public static SolidColorBrush BrushGlassEdge;
+        public static SolidColorBrush BrushGlassSpecular;
 
         public static FontFamily FontDisplay;
         public static FontFamily FontText;
@@ -82,86 +159,34 @@ namespace VeqloQuickSetup
 
         static SetupTheme()
         {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
-                {
-                    if (key != null)
-                    {
-                        object val = key.GetValue("AppsUseLightTheme");
-                        if (val is int)
-                        {
-                            IsDarkMode = ((int)val == 0);
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                IsDarkMode = true;
-            }
-
-            if (IsDarkMode)
-            {
-                ColorBackground = Color.FromRgb(28, 28, 30);
-                ColorSurface = Color.FromRgb(44, 44, 46);
-                ColorSurfaceHover = Color.FromRgb(58, 58, 60);
-                ColorSurfaceSelected = Color.FromRgb(10, 42, 74);
-                ColorBorder = Color.FromRgb(56, 56, 58);
-                ColorBorderHover = Color.FromRgb(72, 72, 74);
-                ColorBorderSelected = Color.FromRgb(41, 151, 255);
-                ColorTextPrimary = Color.FromRgb(245, 245, 247);
-                ColorTextSecondary = Color.FromRgb(161, 161, 166);
-                ColorTextMuted = Color.FromRgb(142, 142, 147);
-                ColorAccent = Color.FromRgb(41, 151, 255);
-                ColorAccentHover = Color.FromRgb(64, 156, 255);
-                ColorAccentPressed = Color.FromRgb(0, 113, 227);
-                ColorAccentMuted = Color.FromArgb(46, 41, 151, 255);
-                ColorSuccess = Color.FromRgb(48, 209, 88);
-                ColorError = Color.FromRgb(255, 69, 58);
-                ColorErrorHover = Color.FromRgb(255, 105, 97);
-            }
-            else
-            {
-                ColorBackground = Color.FromRgb(245, 245, 247);
-                ColorSurface = Color.FromRgb(255, 255, 255);
-                ColorSurfaceHover = Color.FromRgb(251, 251, 253);
-                ColorSurfaceSelected = Color.FromRgb(232, 242, 254);
-                ColorBorder = Color.FromRgb(227, 227, 232);
-                ColorBorderHover = Color.FromRgb(210, 210, 215);
-                ColorBorderSelected = Color.FromRgb(0, 113, 227);
-                ColorTextPrimary = Color.FromRgb(29, 29, 31);
-                ColorTextSecondary = Color.FromRgb(110, 110, 115);
-                ColorTextMuted = Color.FromRgb(134, 134, 139);
-                ColorAccent = Color.FromRgb(0, 113, 227);
-                ColorAccentHover = Color.FromRgb(0, 119, 237);
-                ColorAccentPressed = Color.FromRgb(0, 96, 201);
-                ColorAccentMuted = Color.FromArgb(28, 0, 113, 227);
-                ColorSuccess = Color.FromRgb(36, 138, 61);
-                ColorError = Color.FromRgb(215, 0, 21);
-                ColorErrorHover = Color.FromRgb(183, 0, 18);
-            }
-
-            BrushBackground = new SolidColorBrush(ColorBackground);
-            BrushSurface = new SolidColorBrush(ColorSurface);
-            BrushSurfaceHover = new SolidColorBrush(ColorSurfaceHover);
-            BrushSurfaceSelected = new SolidColorBrush(ColorSurfaceSelected);
-            BrushBorder = new SolidColorBrush(ColorBorder);
-            BrushBorderHover = new SolidColorBrush(ColorBorderHover);
-            BrushBorderSelected = new SolidColorBrush(ColorBorderSelected);
-            BrushTextPrimary = new SolidColorBrush(ColorTextPrimary);
-            BrushTextSecondary = new SolidColorBrush(ColorTextSecondary);
-            BrushTextMuted = new SolidColorBrush(ColorTextMuted);
-            BrushAccent = new SolidColorBrush(ColorAccent);
-            BrushAccentHover = new SolidColorBrush(ColorAccentHover);
-            BrushAccentPressed = new SolidColorBrush(ColorAccentPressed);
-            BrushAccentMuted = new SolidColorBrush(ColorAccentMuted);
-            BrushSuccess = new SolidColorBrush(ColorSuccess);
-            BrushError = new SolidColorBrush(ColorError);
-            BrushErrorHover = new SolidColorBrush(ColorErrorHover);
+            BrushBackground = new SolidColorBrush();
+            BrushSurface = new SolidColorBrush();
+            BrushSurfaceHover = new SolidColorBrush();
+            BrushSurfaceSelected = new SolidColorBrush();
+            BrushBorder = new SolidColorBrush();
+            BrushBorderHover = new SolidColorBrush();
+            BrushBorderSelected = new SolidColorBrush();
+            BrushTextPrimary = new SolidColorBrush();
+            BrushTextSecondary = new SolidColorBrush();
+            BrushTextMuted = new SolidColorBrush();
+            BrushAccent = new SolidColorBrush();
+            BrushAccentHover = new SolidColorBrush();
+            BrushAccentPressed = new SolidColorBrush();
+            BrushAccentMuted = new SolidColorBrush();
+            BrushSuccess = new SolidColorBrush();
+            BrushError = new SolidColorBrush();
+            BrushErrorHover = new SolidColorBrush();
+            BrushSeparator = new SolidColorBrush();
+            BrushFill = new SolidColorBrush();
+            BrushFloating = new SolidColorBrush();
+            BrushAccentFill = new SolidColorBrush();
+            BrushGlassEdge = new SolidColorBrush();
+            BrushGlassSpecular = new SolidColorBrush();
 
             FontDisplay = new FontFamily("Segoe UI Variable Display, Segoe UI");
             FontText = new FontFamily("Segoe UI Variable Text, Segoe UI");
+
+            RefreshTheme();
 
             PrimaryButtonStyle = BuildPrimaryButtonStyle();
             SecondaryButtonStyle = BuildSecondaryButtonStyle();
@@ -170,11 +195,100 @@ namespace VeqloQuickSetup
             ModernTextBoxStyle = BuildModernTextBoxStyle();
         }
 
+        // Brushes are mutated in place, so flipping Windows
+        // light/dark with setup open updates the whole window live.
+        public static void RefreshTheme()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("AppsUseLightTheme");
+                        if (val is int) IsDarkMode = ((int)val == 0);
+                    }
+                }
+            }
+            catch { }
+
+            if (IsDarkMode)
+            {
+                ColorBackground = Color.FromRgb(0, 0, 0);
+                ColorSurface = Color.FromRgb(28, 28, 30);
+                ColorSurfaceHover = Color.FromRgb(44, 44, 46);
+                ColorSurfaceSelected = Color.FromRgb(58, 58, 60);
+                ColorBorder = Color.FromArgb(41, 84, 84, 88);
+                ColorBorderHover = Color.FromArgb(77, 84, 84, 88);
+                ColorBorderSelected = Color.FromRgb(10, 132, 255);
+                ColorTextPrimary = Color.FromRgb(255, 255, 255);
+                ColorTextSecondary = Color.FromArgb(153, 235, 235, 245);
+                ColorTextMuted = Color.FromArgb(115, 235, 235, 245);
+                ColorAccent = Color.FromRgb(10, 132, 255);
+                ColorAccentHover = Color.FromRgb(64, 156, 255);
+                ColorAccentPressed = Color.FromRgb(0, 113, 227);
+                ColorAccentMuted = Color.FromArgb(38, 10, 132, 255);
+                ColorSuccess = Color.FromRgb(48, 209, 88);
+                ColorError = Color.FromRgb(255, 69, 58);
+                ColorErrorHover = Color.FromRgb(255, 105, 97);
+            }
+            else
+            {
+                ColorBackground = Color.FromRgb(242, 242, 247);
+                ColorSurface = Color.FromRgb(255, 255, 255);
+                ColorSurfaceHover = Color.FromRgb(242, 242, 247);
+                ColorSurfaceSelected = Color.FromRgb(229, 229, 234);
+                ColorBorder = Color.FromArgb(31, 60, 60, 67);
+                ColorBorderHover = Color.FromArgb(51, 60, 60, 67);
+                ColorBorderSelected = Color.FromRgb(0, 122, 255);
+                ColorTextPrimary = Color.FromRgb(0, 0, 0);
+                ColorTextSecondary = Color.FromArgb(153, 60, 60, 67);
+                ColorTextMuted = Color.FromArgb(115, 60, 60, 67);
+                ColorAccent = Color.FromRgb(0, 122, 255);
+                ColorAccentHover = Color.FromRgb(0, 113, 235);
+                ColorAccentPressed = Color.FromRgb(0, 100, 210);
+                ColorAccentMuted = Color.FromArgb(26, 0, 122, 255);
+                ColorSuccess = Color.FromRgb(52, 199, 89);
+                ColorError = Color.FromRgb(255, 59, 48);
+                ColorErrorHover = Color.FromRgb(215, 50, 40);
+            }
+
+            BrushBackground.Color = ColorBackground;
+            BrushSurface.Color = ColorSurface;
+            BrushSurfaceHover.Color = ColorSurfaceHover;
+            BrushSurfaceSelected.Color = ColorSurfaceSelected;
+            BrushBorder.Color = ColorBorder;
+            BrushBorderHover.Color = ColorBorderHover;
+            BrushBorderSelected.Color = ColorBorderSelected;
+            BrushTextPrimary.Color = ColorTextPrimary;
+            BrushTextSecondary.Color = ColorTextSecondary;
+            BrushTextMuted.Color = ColorTextMuted;
+            BrushAccent.Color = ColorAccent;
+            BrushAccentHover.Color = ColorAccentHover;
+            BrushAccentPressed.Color = ColorAccentPressed;
+            BrushAccentMuted.Color = ColorAccentMuted;
+            BrushSuccess.Color = ColorSuccess;
+            BrushError.Color = ColorError;
+            BrushErrorHover.Color = ColorErrorHover;
+            BrushSeparator.Color = IsDarkMode
+                ? Color.FromArgb(41, 84, 84, 88) : Color.FromArgb(31, 60, 60, 67);
+            BrushFill.Color = IsDarkMode
+                ? Color.FromArgb(61, 118, 118, 128) : Color.FromArgb(31, 118, 118, 128);
+            // Liquid glass fill: translucent, specular edge on top.
+            BrushFloating.Color = IsDarkMode
+                ? Color.FromArgb(205, 36, 36, 38) : Color.FromArgb(198, 250, 250, 252);
+            BrushAccentFill.Color = ColorAccent;
+            BrushGlassEdge.Color = IsDarkMode
+                ? Color.FromArgb(46, 255, 255, 255) : Color.FromArgb(140, 255, 255, 255);
+            BrushGlassSpecular.Color = IsDarkMode
+                ? Color.FromArgb(64, 255, 255, 255) : Color.FromArgb(235, 255, 255, 255);
+        }
+
         private static Style BuildPrimaryButtonStyle()
         {
             Style style = new Style(typeof(Button));
-            style.Setters.Add(new Setter(Button.HeightProperty, 36.0));
-            style.Setters.Add(new Setter(Button.FontSizeProperty, 12.5));
+            style.Setters.Add(new Setter(Button.HeightProperty, 44.0));
+            style.Setters.Add(new Setter(Button.FontSizeProperty, 15.0));
             style.Setters.Add(new Setter(Button.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(Button.FontWeightProperty, FontWeights.SemiBold));
             style.Setters.Add(new Setter(Button.CursorProperty, Cursors.Hand));
@@ -182,11 +296,11 @@ namespace VeqloQuickSetup
 
             ControlTemplate template = new ControlTemplate(typeof(Button));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "btnBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
-            border.SetValue(Border.BackgroundProperty, BrushAccent);
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(22));
+            border.SetValue(Border.BackgroundProperty, BrushAccentFill);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             border.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)));
-            border.SetValue(Border.PaddingProperty, new Thickness(18, 0, 18, 0));
+            border.SetValue(Border.PaddingProperty, new Thickness(22, 0, 22, 0));
 
             FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
             content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
@@ -214,8 +328,8 @@ namespace VeqloQuickSetup
         private static Style BuildSecondaryButtonStyle()
         {
             Style style = new Style(typeof(Button));
-            style.Setters.Add(new Setter(Button.HeightProperty, 36.0));
-            style.Setters.Add(new Setter(Button.FontSizeProperty, 12.0));
+            style.Setters.Add(new Setter(Button.HeightProperty, 44.0));
+            style.Setters.Add(new Setter(Button.FontSizeProperty, 15.0));
             style.Setters.Add(new Setter(Button.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(Button.FontWeightProperty, FontWeights.Medium));
             style.Setters.Add(new Setter(Button.CursorProperty, Cursors.Hand));
@@ -223,11 +337,11 @@ namespace VeqloQuickSetup
 
             ControlTemplate template = new ControlTemplate(typeof(Button));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "btnBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
-            border.SetValue(Border.BackgroundProperty, BrushSurface);
-            border.SetValue(Border.BorderBrushProperty, BrushBorder);
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(22));
+            border.SetValue(Border.BackgroundProperty, BrushFill);
+            border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            border.SetValue(Border.PaddingProperty, new Thickness(14, 0, 14, 0));
+            border.SetValue(Border.PaddingProperty, new Thickness(22, 0, 22, 0));
 
             FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
             content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
@@ -238,7 +352,6 @@ namespace VeqloQuickSetup
 
             Trigger hoverTrigger = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
             hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushSurfaceHover, "btnBorder"));
-            hoverTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, BrushBorderHover, "btnBorder"));
             template.Triggers.Add(hoverTrigger);
 
             Trigger pressTrigger = new Trigger { Property = Button.IsPressedProperty, Value = true };
@@ -256,8 +369,8 @@ namespace VeqloQuickSetup
         private static Style BuildDangerButtonStyle()
         {
             Style style = new Style(typeof(Button));
-            style.Setters.Add(new Setter(Button.HeightProperty, 36.0));
-            style.Setters.Add(new Setter(Button.FontSizeProperty, 12.0));
+            style.Setters.Add(new Setter(Button.HeightProperty, 44.0));
+            style.Setters.Add(new Setter(Button.FontSizeProperty, 15.0));
             style.Setters.Add(new Setter(Button.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(Button.FontWeightProperty, FontWeights.SemiBold));
             style.Setters.Add(new Setter(Button.CursorProperty, Cursors.Hand));
@@ -265,7 +378,7 @@ namespace VeqloQuickSetup
 
             ControlTemplate template = new ControlTemplate(typeof(Button));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "btnBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(22));
             border.SetValue(Border.BackgroundProperty, BrushError);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(0));
             border.SetValue(Border.PaddingProperty, new Thickness(16, 0, 16, 0));
@@ -296,7 +409,7 @@ namespace VeqloQuickSetup
         private static Style BuildModernCheckBoxStyle()
         {
             Style style = new Style(typeof(CheckBox));
-            style.Setters.Add(new Setter(CheckBox.FontSizeProperty, 11.5));
+            style.Setters.Add(new Setter(CheckBox.FontSizeProperty, 15.0));
             style.Setters.Add(new Setter(CheckBox.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(CheckBox.CursorProperty, Cursors.Hand));
             style.Setters.Add(new Setter(CheckBox.FocusVisualStyleProperty, null));
@@ -305,8 +418,8 @@ namespace VeqloQuickSetup
             FrameworkElementFactory grid = new FrameworkElementFactory(typeof(Grid));
 
             FrameworkElementFactory boxBorder = new FrameworkElementFactory(typeof(Border), "boxBorder");
-            boxBorder.SetValue(Border.WidthProperty, 16.0);
-            boxBorder.SetValue(Border.HeightProperty, 16.0);
+            boxBorder.SetValue(Border.WidthProperty, 22.0);
+            boxBorder.SetValue(Border.HeightProperty, 22.0);
             boxBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
             boxBorder.SetValue(Border.BorderBrushProperty, BrushBorderHover);
             boxBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1.2));
@@ -327,7 +440,7 @@ namespace VeqloQuickSetup
             grid.AppendChild(boxBorder);
 
             FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
-            content.SetValue(ContentPresenter.MarginProperty, new Thickness(24, 0, 0, 0));
+            content.SetValue(ContentPresenter.MarginProperty, new Thickness(32, 0, 0, 0));
             content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
             content.SetValue(TextElement.ForegroundProperty, BrushTextPrimary);
             grid.AppendChild(content);
@@ -335,7 +448,7 @@ namespace VeqloQuickSetup
             template.VisualTree = grid;
 
             Trigger chkTrigger = new Trigger { Property = CheckBox.IsCheckedProperty, Value = true };
-            chkTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushAccent, "boxBorder"));
+            chkTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushAccentFill, "boxBorder"));
             chkTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, BrushAccent, "boxBorder"));
             chkTrigger.Setters.Add(new Setter(ShapePath.VisibilityProperty, Visibility.Visible, "checkMark"));
             template.Triggers.Add(chkTrigger);
@@ -351,7 +464,7 @@ namespace VeqloQuickSetup
         private static Style BuildModernTextBoxStyle()
         {
             Style style = new Style(typeof(TextBox));
-            style.Setters.Add(new Setter(TextBox.FontSizeProperty, 12.0));
+            style.Setters.Add(new Setter(TextBox.FontSizeProperty, 14.0));
             style.Setters.Add(new Setter(TextBox.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(TextBox.ForegroundProperty, BrushTextPrimary));
             style.Setters.Add(new Setter(TextBox.CaretBrushProperty, BrushAccent));
@@ -359,9 +472,9 @@ namespace VeqloQuickSetup
 
             ControlTemplate template = new ControlTemplate(typeof(TextBox));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "txtBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
-            border.SetValue(Border.BackgroundProperty, BrushSurface);
-            border.SetValue(Border.BorderBrushProperty, BrushBorder);
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+            border.SetValue(Border.BackgroundProperty, IsDarkMode ? BrushFill : BrushBackground);
+            border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
 
             FrameworkElementFactory scroll = new FrameworkElementFactory(typeof(ScrollViewer), "PART_ContentHost");
@@ -384,27 +497,104 @@ namespace VeqloQuickSetup
 
         public static Button CreatePrimaryButton(string text)
         {
-            return new Button { Content = text, Style = PrimaryButtonStyle };
+            Button b = new Button { Content = text, Style = PrimaryButtonStyle }; SetupMotion.Press(b); return b;
         }
 
         public static Button CreateSecondaryButton(string text)
         {
-            return new Button { Content = text, Style = SecondaryButtonStyle };
+            Button b = new Button { Content = text, Style = SecondaryButtonStyle }; SetupMotion.Press(b); return b;
         }
 
         public static Button CreateDangerButton(string text)
         {
-            return new Button { Content = text, Style = DangerButtonStyle };
+            Button b = new Button { Content = text, Style = DangerButtonStyle }; SetupMotion.Press(b); return b;
         }
 
         public static CheckBox CreateCheckBox(string text, bool isChecked = false)
         {
-            return new CheckBox { Content = text, IsChecked = isChecked, Style = ModernCheckBoxStyle };
+            CheckBox b = new CheckBox { Content = text, IsChecked = isChecked, Style = ModernCheckBoxStyle }; SetupMotion.Press(b); return b;
         }
 
         public static TextBox CreateTextBox(string text = "")
         {
             return new TextBox { Text = text, Style = ModernTextBoxStyle };
+        }
+
+        public static Border CreateGroup()
+        {
+            // Inset grouped list surface, same as the app.
+            return new Border
+            {
+                Background = BrushSurface,
+                CornerRadius = new CornerRadius(14),
+                BorderThickness = new Thickness(0),
+                ClipToBounds = true
+            };
+        }
+
+        public static Border PadRow(UIElement row, double vertical)
+        {
+            return new Border
+            {
+                Padding = new Thickness(16, vertical, 16, vertical),
+                Child = row
+            };
+        }
+
+        public static Border CreateHairline()
+        {
+            return new Border
+            {
+                Height = 1,
+                Background = BrushSeparator,
+                Margin = new Thickness(16, 0, 0, 0)
+            };
+        }
+
+        public static TextBlock CreateSectionLabel(string text)
+        {
+            return new TextBlock
+            {
+                Text = text.ToUpperInvariant(),
+                FontSize = 13,
+                FontWeight = FontWeights.Regular,
+                Foreground = BrushTextSecondary,
+                Margin = new Thickness(16, 0, 0, 7)
+            };
+        }
+
+        public static Border CreateAppMark(double size)
+        {
+            Grid grid = new Grid { Width = size, Height = size };
+            grid.Children.Add(new Border
+            {
+                Background = BrushAccentFill,
+                CornerRadius = new CornerRadius(size * 0.24)
+            });
+            grid.Children.Add(new TextBlock
+            {
+                Text = "V",
+                FontSize = size * 0.56,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = FontDisplay,
+                Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, -size * 0.04, 0, 0)
+            });
+            return new Border { Child = grid, Width = size, Height = size };
+        }
+
+        public static Border CreateFloatingBar()
+        {
+            // Liquid glass, cheap: translucent fill, specular top
+            // edge, layered static shadow. No backdrop blur, no
+            // DropShadowEffect re-rendering on every press.
+            return new LiquidGlassBorder
+            {
+                CornerRadius = new CornerRadius(18),
+                Padding = new Thickness(10, 8, 10, 8)
+            };
         }
 
         public static void ApplyToWindow(Window win)
@@ -416,19 +606,72 @@ namespace VeqloQuickSetup
             win.ResizeMode = ResizeMode.NoResize;
             win.WindowStyle = WindowStyle.SingleBorderWindow;
 
-            win.SourceInitialized += (s, e) =>
+            win.SourceInitialized += (s, e) => ApplyChrome(win);
+
+            UserPreferenceChangedEventHandler onPref = delegate
+            {
+                win.Dispatcher.BeginInvoke((Action)delegate
+                {
+                    RefreshTheme();
+                    ApplyChrome(win);
+                });
+            };
+            try
+            {
+                SystemEvents.UserPreferenceChanged += onPref;
+                win.Closed += delegate
+                {
+                    try { SystemEvents.UserPreferenceChanged -= onPref; }
+                    catch { }
+                };
+            }
+            catch { }
+            // Esc is handled by SetupWindow, which knows whether an
+            // install is running and must not be interrupted.
+        }
+
+        private static void ApplyChrome(Window win)
+        {
+            try
             {
                 IntPtr hwnd = new WindowInteropHelper(win).Handle;
+                if (hwnd == IntPtr.Zero) return;
                 int dark = IsDarkMode ? 1 : 0;
                 DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
                 int round = DWMWCP_ROUND;
                 DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
-            };
+                int caption = ColorBackground.R | (ColorBackground.G << 8) | (ColorBackground.B << 16);
+                DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));
+                DwmSetWindowAttribute(hwnd, 34, ref caption, sizeof(int));
+            }
+            catch { }
+        }
+    }
 
-            win.KeyDown += (s, e) =>
-            {
-                if (e.Key == Key.Escape) win.Close();
-            };
+    // Same cheap liquid glass as the app: translucent fill,
+    // specular top edge, layered static shadow, plain rounded
+    // rects in OnRender. No blur, no effects.
+    public class LiquidGlassBorder : Border
+    {
+        protected override void OnRender(DrawingContext dc)
+        {
+            double w = ActualWidth;
+            double h = ActualHeight;
+            if (w <= 0 || h <= 0) return;
+            double r = CornerRadius.TopLeft;
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(10, 0, 0, 0)),
+                null, new Rect(0, 10, w, h), r, r);
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(14, 0, 0, 0)),
+                null, new Rect(0, 5, w, h), r, r);
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(18, 0, 0, 0)),
+                null, new Rect(0, 2, w, h), r, r);
+            dc.DrawRoundedRectangle(SetupTheme.BrushFloating,
+                null, new Rect(0, 0, w, h), r, r);
+            dc.DrawRoundedRectangle(null, new Pen(SetupTheme.BrushGlassEdge, 1),
+                new Rect(0.5, 0.5, w - 1, h - 1), r, r);
+            double inset = Math.Min(r + 6, w / 3);
+            dc.DrawLine(new Pen(SetupTheme.BrushGlassSpecular, 1),
+                new Point(inset, 1), new Point(w - inset, 1));
         }
     }
 
@@ -441,7 +684,7 @@ namespace VeqloQuickSetup
 
         private const string AppName = "Veqlo Quick";
         private const string PackageName = "Veqlo.Quick";
-        private const string Version = "1.2.0";
+        private const string Version = "1.3.0";
         private const string Publisher = "Veqlo";
 
         private bool isUninstall = false;
@@ -468,8 +711,8 @@ namespace VeqloQuickSetup
         {
             this.isUninstall = uninstall;
             this.Title = (isUninstall ? "Uninstall " : "Install ") + AppName;
-            this.Width = 560;
-            this.Height = 470;
+            this.Width = 500;
+            this.Height = 560;
             SetupTheme.ApplyToWindow(this);
 
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -482,6 +725,18 @@ namespace VeqloQuickSetup
             BuildLayout();
             if (isUninstall) ShowUninstallWelcome();
             else ShowInstallWelcome();
+            Loaded += delegate { SetupMotion.Materialize((FrameworkElement)Content); };
+            Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e)
+            {
+                // Closing mid-install kills the background thread
+                // halfway through copying files and writing the
+                // registry. Refuse until it finishes.
+                if (state == SetupState.Working) e.Cancel = true;
+            };
+            KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key == Key.Escape && state != SetupState.Working) Close();
+            };
         }
 
         private string DetectInstalledPath(string fallback)
@@ -515,79 +770,46 @@ namespace VeqloQuickSetup
 
         private void BuildLayout()
         {
-            rootGrid = new Grid { Margin = new Thickness(24) };
+            rootGrid = new Grid { Margin = new Thickness(20, 22, 20, 16) };
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Header
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Content
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Footer buttons
 
             // --- HEADER ---
-            Grid headerGrid = new Grid { Margin = new Thickness(0, 0, 0, 16) };
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid headerGrid = new Grid { Margin = new Thickness(4, 0, 4, 20) };
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            // Monogram Logo
-            Border logoBorder = new Border
-            {
-                Width = 44,
-                Height = 44,
-                CornerRadius = new CornerRadius(14),
-                Background = SetupTheme.BrushAccent,
-                Margin = new Thickness(0, 0, 14, 0)
-            };
-            TextBlock logoText = new TextBlock
-            {
-                Text = "VQ",
-                FontSize = 18,
-                FontWeight = FontWeights.Bold,
-                Foreground = Brushes.White,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            logoBorder.Child = logoText;
-            Grid.SetColumn(logoBorder, 0);
-            headerGrid.Children.Add(logoBorder);
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             StackPanel titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             StackPanel titleRow = new StackPanel { Orientation = Orientation.Horizontal };
 
             TextBlock title = new TextBlock
             {
-                Text = isUninstall ? "Uninstall Veqlo Quick" : "Veqlo Quick Setup",
-                FontSize = 18,
+                Text = isUninstall ? "Uninstall Veqlo Quick" : "Install Veqlo Quick",
+                FontSize = 28,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = SetupTheme.FontDisplay,
                 Foreground = SetupTheme.BrushTextPrimary,
-                Margin = new Thickness(0, 0, 8, 0)
+                Margin = new Thickness(0, 0, 10, 0)
             };
             titleRow.Children.Add(title);
 
-            Border verPill = new Border
-            {
-                Background = SetupTheme.BrushAccentMuted,
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(6, 2, 6, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            verPill.Child = new TextBlock
-            {
-                Text = "v" + Version,
-                FontSize = 10,
-                FontWeight = FontWeights.Bold,
-                Foreground = SetupTheme.BrushAccent
-            };
-            titleRow.Children.Add(verPill);
             titleStack.Children.Add(titleRow);
 
             TextBlock sub = new TextBlock
             {
-                Text = isUninstall ? "Remove shell extension and registry integration" : "Native Windows File Explorer Shell Integration",
-                FontSize = 12,
-                Foreground = SetupTheme.BrushTextSecondary
+                Text = isUninstall
+                    ? "Remove the Explorer menu and the app files."
+                    : "Right-click an image to convert, compress or resize it.",
+                FontSize = 15,
+                Foreground = SetupTheme.BrushTextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 16, 0)
             };
             titleStack.Children.Add(sub);
-
-            Grid.SetColumn(titleStack, 1);
+            Grid.SetColumn(titleStack, 0);
             headerGrid.Children.Add(titleStack);
+
 
             Grid.SetRow(headerGrid, 0);
             rootGrid.Children.Add(headerGrid);
@@ -597,25 +819,47 @@ namespace VeqloQuickSetup
             Grid.SetRow(contentStack, 1);
             rootGrid.Children.Add(contentStack);
 
-            // --- FOOTER BUTTONS ---
+            // --- FOOTER: floating capsule bar ---
+            Border floatingBar = SetupTheme.CreateFloatingBar();
+            floatingBar.Margin = new Thickness(0, 16, 0, 0);
+            Grid footerGrid = new Grid();
+            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            TextBlock footerNote = new TextBlock
+            {
+                Text = "veqlo.me",
+                FontSize = 12,
+                FontWeight = FontWeights.Medium,
+                Foreground = SetupTheme.BrushTextSecondary,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 0)
+            };
+            Grid.SetColumn(footerNote, 0);
+            footerGrid.Children.Add(footerNote);
+
             StackPanel footerRow = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 16, 0, 0)
+                HorizontalAlignment = HorizontalAlignment.Right
             };
 
             btnSecondary = SetupTheme.CreateSecondaryButton("Cancel");
-            btnSecondary.Margin = new Thickness(0, 0, 10, 0);
+            btnSecondary.Margin = new Thickness(0, 0, 8, 0);
             btnSecondary.Click += (s, e) => this.Close();
             footerRow.Children.Add(btnSecondary);
 
-            btnPrimary = isUninstall ? SetupTheme.CreateDangerButton("Uninstall") : SetupTheme.CreatePrimaryButton("Install Now");
+            btnPrimary = isUninstall ? SetupTheme.CreateDangerButton("Uninstall") : SetupTheme.CreatePrimaryButton("Install");
+            btnPrimary.MinWidth = 112;
             btnPrimary.Click += (s, e) => OnPrimaryClick();
             footerRow.Children.Add(btnPrimary);
 
-            Grid.SetRow(footerRow, 2);
-            rootGrid.Children.Add(footerRow);
+            Grid.SetColumn(footerRow, 2);
+            footerGrid.Children.Add(footerRow);
+            floatingBar.Child = footerGrid;
+            Grid.SetRow(floatingBar, 2);
+            rootGrid.Children.Add(floatingBar);
 
             this.Content = rootGrid;
         }
@@ -624,77 +868,31 @@ namespace VeqloQuickSetup
         {
             contentStack.Children.Clear();
 
-            // 1. Architecture Info Card
-            Border infoCard = new Border
+            TextBlock intro = new TextBlock
             {
-                Background = SetupTheme.BrushSurface,
-                BorderBrush = SetupTheme.BrushBorder,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(16),
-                Padding = new Thickness(14),
-                Margin = new Thickness(0, 0, 0, 14)
-            };
-
-            StackPanel infoStack = new StackPanel();
-            TextBlock infoTitle = new TextBlock
-            {
-                Text = "Windows Explorer Shell Integration",
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = SetupTheme.BrushTextPrimary,
-                Margin = new Thickness(0, 0, 0, 4)
-            };
-            infoStack.Children.Add(infoTitle);
-
-            TextBlock infoDesc = new TextBlock
-            {
-                Text = "Veqlo Quick is a pure shell utility. Once installed, right-click any image (JPG, PNG, WebP, BMP, TIFF, ICO) to Convert, Compress, or Resize directly from File Explorer. Zero background services or system tray overhead.",
-                FontSize = 11.5,
+                Text = "Veqlo Quick adds a small menu to File Explorer. No account, no cloud, " +
+                       "no background process — your images never leave this computer.",
+                FontSize = 15,
                 Foreground = SetupTheme.BrushTextSecondary,
-                TextWrapping = TextWrapping.Wrap
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16, 0, 16, 22)
             };
-            infoStack.Children.Add(infoDesc);
-            infoCard.Child = infoStack;
-            contentStack.Children.Add(infoCard);
+            contentStack.Children.Add(intro);
 
-            // 2. Install Path
-            TextBlock locLabel = new TextBlock
-            {
-                Text = "Installation Location:",
-                FontSize = 12.5,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = SetupTheme.BrushTextPrimary,
-                Margin = new Thickness(0, 0, 0, 6)
-            };
-            contentStack.Children.Add(locLabel);
-
-            Grid pathGrid = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+            contentStack.Children.Add(SetupTheme.CreateSectionLabel("Location"));
+            Border locationGroup = SetupTheme.CreateGroup();
+            Grid pathGrid = new Grid();
             pathGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             pathGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            Border txtBorder = new Border
-            {
-                Background = SetupTheme.BrushSurface,
-                BorderBrush = SetupTheme.BrushBorder,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(18),
-                Padding = new Thickness(10, 6, 10, 6)
-            };
-            txtInstallDir = new TextBox
-            {
-                Text = targetInstallPath,
-                FontSize = 12,
-                Background = Brushes.Transparent,
-                Foreground = SetupTheme.BrushTextPrimary,
-                BorderThickness = new Thickness(0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            txtBorder.Child = txtInstallDir;
-            Grid.SetColumn(txtBorder, 0);
-            pathGrid.Children.Add(txtBorder);
+            txtInstallDir = SetupTheme.CreateTextBox(targetInstallPath);
+            txtInstallDir.Height = 36;
+            txtInstallDir.VerticalContentAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(txtInstallDir, 0);
+            pathGrid.Children.Add(txtInstallDir);
 
-            Button btnBrowse = CreateStyledButton("Browse...", false);
-            btnBrowse.Margin = new Thickness(8, 0, 0, 0);
+            Button btnBrowse = SetupTheme.CreateSecondaryButton("Change…");
+            btnBrowse.Margin = new Thickness(10, 0, 0, 0);
             btnBrowse.Click += (s, e) =>
             {
                 string picked = SetupFolderPicker.PickFolder(this, "Choose where to install Veqlo Quick");
@@ -708,74 +906,72 @@ namespace VeqloQuickSetup
             };
             Grid.SetColumn(btnBrowse, 1);
             pathGrid.Children.Add(btnBrowse);
+            locationGroup.Child = SetupTheme.PadRow(pathGrid, 12);
+            contentStack.Children.Add(locationGroup);
 
-            contentStack.Children.Add(pathGrid);
+            StackPanel optionsSection = new StackPanel { Margin = new Thickness(0, 22, 0, 0) };
+            optionsSection.Children.Add(SetupTheme.CreateSectionLabel("Explorer menu"));
+            Border optionsGroup = SetupTheme.CreateGroup();
+            StackPanel optionRows = new StackPanel();
 
-            // 3. Integration Options
-            TextBlock optLabel = new TextBlock
+            chkWin11 = SetupTheme.CreateCheckBox("Modern Windows 11 menu", true);
+            optionRows.Children.Add(SetupTheme.PadRow(chkWin11, 12));
+            optionRows.Children.Add(SetupTheme.CreateHairline());
+
+            chkClassic = SetupTheme.CreateCheckBox("Classic menu (Windows 10 and “Show more options”)", true);
+            optionRows.Children.Add(SetupTheme.PadRow(chkClassic, 12));
+
+            optionsGroup.Child = optionRows;
+            optionsSection.Children.Add(optionsGroup);
+            contentStack.Children.Add(optionsSection);
+
+            TextBlock note = new TextBlock
             {
-                Text = "Explorer Integration Features:",
-                FontSize = 12.5,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = SetupTheme.BrushTextPrimary,
-                Margin = new Thickness(0, 0, 0, 6)
+                Text = "Both can stay on. The modern menu appears at the top level on Windows 11; " +
+                       "the classic one is the fallback.",
+                FontSize = 12,
+                Foreground = SetupTheme.BrushTextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16, 8, 16, 0)
             };
-            contentStack.Children.Add(optLabel);
+            contentStack.Children.Add(note);
 
-            chkWin11 = SetupTheme.CreateCheckBox("Register modern Windows 11 context menu (Sparse Package)", true);
-            chkWin11.Margin = new Thickness(0, 0, 0, 6);
-            contentStack.Children.Add(chkWin11);
-
-            chkClassic = SetupTheme.CreateCheckBox("Register classic File Explorer menu (Windows 10 / Legacy fallback)", true);
-            chkClassic.Margin = new Thickness(0, 0, 0, 6);
-            contentStack.Children.Add(chkClassic);
-
-            btnPrimary.Content = "Install Now";
+            btnPrimary.Content = "Install";
             btnPrimary.IsEnabled = true;
             btnSecondary.Content = "Cancel";
             btnSecondary.IsEnabled = true;
+            btnSecondary.Visibility = Visibility.Visible;
         }
 
         private void ShowUninstallWelcome()
         {
             contentStack.Children.Clear();
 
-            Border warnCard = new Border
-            {
-                Background = SetupTheme.BrushSurface,
-                BorderBrush = SetupTheme.BrushBorder,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(16),
-                Padding = new Thickness(16),
-                Margin = new Thickness(0, 20, 0, 0)
-            };
-
+            Border warnGroup = SetupTheme.CreateGroup();
             StackPanel warnStack = new StackPanel();
-            TextBlock warnTitle = new TextBlock
+            warnStack.Children.Add(new TextBlock
             {
-                Text = "Confirm Uninstallation",
+                Text = "This removes the Explorer menu entries and the app files from this computer.",
                 FontSize = 14,
-                FontWeight = FontWeights.SemiBold,
                 Foreground = SetupTheme.BrushTextPrimary,
-                Margin = new Thickness(0, 0, 0, 6)
-            };
-            warnStack.Children.Add(warnTitle);
-
-            TextBlock warnDesc = new TextBlock
-            {
-                Text = "This will remove all Veqlo Quick Explorer context-menu entries, COM shell extensions, and application binaries from your system.\n\nYour personal image files will NOT be modified or deleted.",
-                FontSize = 12,
-                Foreground = SetupTheme.BrushTextSecondary,
                 TextWrapping = TextWrapping.Wrap
-            };
-            warnStack.Children.Add(warnDesc);
-            warnCard.Child = warnStack;
-            contentStack.Children.Add(warnCard);
+            });
+            warnStack.Children.Add(new TextBlock
+            {
+                Text = "Your image files will not be modified or deleted.",
+                FontSize = 15,
+                Foreground = SetupTheme.BrushTextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 8, 0, 0)
+            });
+            warnGroup.Child = SetupTheme.PadRow(warnStack, 16);
+            contentStack.Children.Add(warnGroup);
 
             btnPrimary.Content = "Uninstall";
             btnPrimary.IsEnabled = true;
             btnSecondary.Content = "Cancel";
             btnSecondary.IsEnabled = true;
+            btnSecondary.Visibility = Visibility.Visible;
         }
 
         private void ShowProgressState(string initialMsg)
@@ -792,22 +988,22 @@ namespace VeqloQuickSetup
             statusBlock = new TextBlock
             {
                 Text = initialMsg,
-                FontSize = 14,
+                FontSize = 16,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = SetupTheme.BrushTextPrimary,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 16)
+                Margin = new Thickness(0, 0, 0, 18)
             };
             procStack.Children.Add(statusBlock);
 
             progressBar = new ProgressBar
             {
                 IsIndeterminate = true,
-                Width = 400,
-                Height = 8,
+                Width = 340,
+                Height = 6,
                 BorderThickness = new Thickness(0),
-                Background = SetupTheme.BrushBorder,
-                Foreground = SetupTheme.BrushAccent,
+                Background = SetupTheme.BrushFill,
+                Foreground = SetupTheme.BrushAccentFill,
                 Margin = new Thickness(0, 0, 0, 12)
             };
             procStack.Children.Add(progressBar);
@@ -840,9 +1036,9 @@ namespace VeqloQuickSetup
 
             Border iconCircle = new Border
             {
-                Width = 56,
-                Height = 56,
-                CornerRadius = new CornerRadius(28),
+                Width = 64,
+                Height = 64,
+                CornerRadius = new CornerRadius(32),
                 Background = new SolidColorBrush(Color.FromArgb(35, 16, 185, 129)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 14)
@@ -864,8 +1060,8 @@ namespace VeqloQuickSetup
 
             TextBlock title = new TextBlock
             {
-                Text = isUninstall ? "Veqlo Quick Uninstalled" : "Installation Complete!",
-                FontSize = 17,
+                Text = isUninstall ? "Veqlo Quick uninstalled" : "You are all set",
+                FontSize = 19,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = SetupTheme.FontDisplay,
                 Foreground = SetupTheme.BrushTextPrimary,
@@ -880,11 +1076,11 @@ namespace VeqloQuickSetup
                     "All context-menu associations and application files have been safely removed." :
                     "Right-click any image file in File Explorer and choose Veqlo Quick to Convert, Compress, Resize or Inspect details." +
                     (string.IsNullOrEmpty(installWarning) ? "" : "\n\nNote: " + installWarning),
-                FontSize = 12,
+                FontSize = 15,
                 Foreground = SetupTheme.BrushTextSecondary,
                 TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center,
-                MaxWidth = 420
+                MaxWidth = 400
             };
             compStack.Children.Add(desc);
 
@@ -910,9 +1106,9 @@ namespace VeqloQuickSetup
 
             Border iconCircle = new Border
             {
-                Width = 56,
-                Height = 56,
-                CornerRadius = new CornerRadius(28),
+                Width = 64,
+                Height = 64,
+                CornerRadius = new CornerRadius(32),
                 Background = new SolidColorBrush(Color.FromArgb(35, 239, 68, 68)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 14)
@@ -1467,10 +1663,6 @@ namespace VeqloQuickSetup
             catch { return 2500; }
         }
 
-        private Button CreateStyledButton(string text, bool isPrimary)
-        {
-            return isPrimary ? SetupTheme.CreatePrimaryButton(text) : SetupTheme.CreateSecondaryButton(text);
-        }
     }
 
 
@@ -1576,7 +1768,20 @@ namespace VeqloQuickSetup
                 }
             }
 
-            SetupWindow win = new SetupWindow(isUninstall);
+            SetupWindow win;
+            try
+            {
+                win = new SetupWindow(isUninstall);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Veqlo Quick Setup could not start.\n\n" + ex.Message,
+                    "Veqlo Quick Setup",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                return 1;
+            }
             if (isSilent)
             {
                 bool ok = isUninstall

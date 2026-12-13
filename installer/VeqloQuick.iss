@@ -1,10 +1,10 @@
-; Inno Setup script for Veqlo Quick 1.2.0
+; Inno Setup script for Veqlo Quick 1.3.0
 ; Alternative packaging path. The primary installer is VeqloQuickSetup.exe
 ; (installer/VeqloQuickSetup.cs), which also registers the classic menu.
 ; This script installs the same payload and registers both menus.
 
 #define MyAppName "Veqlo Quick"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.3.0"
 #define MyAppPublisher "Veqlo"
 #define MyAppURL "https://veqlo.me"
 #define MyAppExeName "VeqloQuick.exe"

@@ -36,6 +36,7 @@ namespace VeqloQuick
         private TextBlock _previewLabel;
         private TextBlock _dimensionError;
         private bool _updatingText;
+        private string _lastPrimaryPath;
 
         private static readonly int[] ScalePresets = new int[] { 25, 50, 75, 100, 150, 200 };
 
@@ -52,15 +53,35 @@ namespace VeqloQuick
                 _settingsLoaded = true;
                 string savedFit = UserSettings.GetString("ResizeFitMode", "Fit");
                 ResizeFitMode parsed;
-                _fitMode = Enum.TryParse(savedFit, out parsed) ? parsed : ResizeFitMode.Fit;
+                _fitMode = Enum.TryParse(savedFit, out parsed) && Enum.IsDefined(typeof(ResizeFitMode), parsed) ? parsed : ResizeFitMode.Fit;
                 _autoSwap = UserSettings.GetBool("ResizeAutoSwap", true);
                 _preventUpscale = UserSettings.GetBool("ResizePreventUpscale", false);
             }
 
+            // A dropped/replaced selection starts from its own size,
+            // not the previous image's dimensions.
+            string primaryPath = InputFiles.Count > 0 ? InputFiles[0] : null;
+            if (primaryPath != _lastPrimaryPath)
+            {
+                _lastPrimaryPath = primaryPath;
+                _scalePercent = null;
+                if (PrimaryInfo != null)
+                {
+                    _targetWidth = PrimaryInfo.Width;
+                    _targetHeight = PrimaryInfo.Height;
+                }
+            }
             if (PrimaryInfo != null && _targetWidth <= 0)
             {
                 _targetWidth = PrimaryInfo.Width;
                 _targetHeight = PrimaryInfo.Height;
+            }
+            if (_targetWidth <= 0)
+            {
+                // First file unreadable (batch): sane defaults so the
+                // window is usable instead of stuck on "0" + error.
+                _targetWidth = 1920;
+                _targetHeight = 1080;
             }
 
             stack.Children.Add(WpfTheme.CreateSectionLabel("Mode"));
@@ -75,9 +96,9 @@ namespace VeqloQuick
             _fitSegmented.Margin = new Thickness(0, 0, 0, 8);
             stack.Children.Add(_fitSegmented);
 
-            TextBlock modeCaption = WpfTheme.CreateCaption(
+            TextBlock modeCaption = WpfTheme.CreateSectionFooter(
                 "Fit keeps the whole image. Fill crops to the exact size. Stretch distorts if needed.");
-            modeCaption.Margin = new Thickness(2, 0, 0, 16);
+            modeCaption.Margin = new Thickness(16, 8, 16, 20);
             stack.Children.Add(modeCaption);
 
             stack.Children.Add(WpfTheme.CreateSectionLabel("Quick scale"));
@@ -91,10 +112,11 @@ namespace VeqloQuick
                 {
                     ApplyScalePreset(ScalePresets[index]);
                 });
-            _scaleSegmented.Margin = new Thickness(0, 0, 0, 16);
+            _scaleSegmented.Margin = new Thickness(0, 0, 0, 20);
             stack.Children.Add(_scaleSegmented);
 
-            Border optionsCard = WpfTheme.CreateCard();
+            stack.Children.Add(WpfTheme.CreateSectionLabel("Dimensions"));
+            Border optionsCard = WpfTheme.CreateGroup();
             StackPanel options = new StackPanel();
 
             // Width / lock / height
@@ -106,7 +128,7 @@ namespace VeqloQuick
             StackPanel widthStack = new StackPanel();
             widthStack.Children.Add(new TextBlock
             {
-                Text = "Width (px)",
+                Text = "Width",
                 FontSize = WpfTheme.FontSizeCaption,
                 Foreground = WpfTheme.BrushTextSecondary,
                 Margin = new Thickness(2, 0, 0, 6)
@@ -122,11 +144,9 @@ namespace VeqloQuick
 
             _lockToggle = new ToggleButton
             {
-                Style = WpfTheme.SelectableCardStyle,
+                Style = WpfTheme.IconToggleStyle,
                 IsChecked = _ratioLocked,
-                Width = 52,
-                Height = 46,
-                Margin = new Thickness(10, 0, 10, 0),
+                Margin = new Thickness(12, 0, 12, 0),
                 VerticalAlignment = VerticalAlignment.Bottom,
                 ToolTip = "Keep aspect ratio"
             };
@@ -145,7 +165,7 @@ namespace VeqloQuick
             StackPanel heightStack = new StackPanel();
             heightStack.Children.Add(new TextBlock
             {
-                Text = "Height (px)",
+                Text = "Height",
                 FontSize = WpfTheme.FontSizeCaption,
                 Foreground = WpfTheme.BrushTextSecondary,
                 Margin = new Thickness(2, 0, 0, 6)
@@ -159,13 +179,13 @@ namespace VeqloQuick
             Grid.SetColumn(heightStack, 2);
             dimRow.Children.Add(heightStack);
 
-            options.Children.Add(dimRow);
+            options.Children.Add(WpfTheme.PadRow(dimRow, 14));
 
             _dimensionError = new TextBlock
             {
                 FontSize = WpfTheme.FontSizeCaption,
                 Foreground = WpfTheme.BrushError,
-                Margin = new Thickness(2, 8, 0, 0),
+                Margin = new Thickness(16, 0, 16, 10),
                 Visibility = Visibility.Collapsed
             };
             options.Children.Add(_dimensionError);
@@ -182,7 +202,7 @@ namespace VeqloQuick
                 _autoSwap = swapSwitch.IsChecked == true;
                 UpdatePreview();
             };
-            options.Children.Add(swapRow);
+            options.Children.Add(WpfTheme.PadRow(swapRow, 10));
 
             options.Children.Add(Divider());
 
@@ -196,21 +216,16 @@ namespace VeqloQuick
                 _preventUpscale = upscaleSwitch.IsChecked == true;
                 UpdatePreview();
             };
-            options.Children.Add(upscaleRow);
+            options.Children.Add(WpfTheme.PadRow(upscaleRow, 10));
 
             options.Children.Add(Divider());
-            options.Children.Add(CreateDestinationRow());
+            options.Children.Add(WpfTheme.PadRow(CreateDestinationRow(), 10));
 
             optionsCard.Child = options;
             stack.Children.Add(optionsCard);
 
-            _previewLabel = new TextBlock
-            {
-                FontSize = WpfTheme.FontSizeCaption,
-                Foreground = WpfTheme.BrushTextSecondary,
-                Margin = new Thickness(2, 12, 0, 0),
-                TextWrapping = TextWrapping.Wrap
-            };
+            _previewLabel = WpfTheme.CreateSectionFooter("");
+            _previewLabel.FontWeight = FontWeights.Medium;
             stack.Children.Add(_previewLabel);
 
             UpdatePreview();
@@ -230,7 +245,11 @@ namespace VeqloQuick
         private void ApplyScalePreset(int percent)
         {
             _scalePercent = percent;
-            if (PrimaryInfo == null) return;
+            if (PrimaryInfo == null)
+            {
+                UpdatePreview();
+                return;
+            }
             _updatingText = true;
             _targetWidth = Math.Max(1, (int)Math.Round(PrimaryInfo.Width * percent / 100.0));
             _targetHeight = Math.Max(1, (int)Math.Round(PrimaryInfo.Height * percent / 100.0));
@@ -289,6 +308,9 @@ namespace VeqloQuick
         private bool DimensionsValid(out string error)
         {
             error = null;
+            // Quick scale is per-file and needs no typed dimensions;
+            // it must stay usable even if the first file is corrupt.
+            if (_scalePercent.HasValue) return true;
             int w;
             int h;
             if (!int.TryParse(_widthBox.Text.Trim(), out w) || w <= 0 ||
@@ -323,7 +345,9 @@ namespace VeqloQuick
 
             if (PrimaryInfo == null)
             {
-                _previewLabel.Text = "";
+                _previewLabel.Text = _scalePercent.HasValue
+                    ? string.Format("Each image scales to {0}% of its own size.", _scalePercent.Value)
+                    : "";
                 return;
             }
 

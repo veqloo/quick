@@ -1,5 +1,5 @@
 # scripts/build.ps1
-# Builds Veqlo Quick 1.2.0:
+# Builds Veqlo Quick 1.3.0:
 #   package\VeqloQuick.exe       (WPF app: Convert / Compress / Resize / Inspect)
 #   package\VeqloQuickShell.dll  (C++ COM shell extension for Windows 11 menu)
 #   tests\*.exe                  (engine + COM test runners)
@@ -14,7 +14,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Version = "1.2.0"
+$Version = "1.3.0"
 
 Write-Host "=============================================" -ForegroundColor Cyan
 Write-Host "   Building Veqlo Quick $Version" -ForegroundColor Cyan
@@ -62,6 +62,7 @@ $appOut = Join-Path $packageDir "VeqloQuick.exe"
 $appSources = @(
     "src\app\AssemblyInfo.cs",
     "src\app\ImageEngine.cs",
+    "src\app\Spring.cs",
     "src\app\WpfTheme.cs",
     "src\app\UserSettings.cs",
     "src\app\FolderPicker.cs",

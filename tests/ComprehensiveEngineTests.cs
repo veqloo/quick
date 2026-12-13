@@ -35,7 +35,7 @@ namespace VeqloQuickTests
         static void Main()
         {
             Console.WriteLine("==============================================================");
-            Console.WriteLine("   Veqlo Quick v1.2 - Comprehensive Test Suite                ");
+            Console.WriteLine("   Veqlo Quick v1.3 - Comprehensive Test Suite                ");
             Console.WriteLine("==============================================================");
 
             string tempDir = Path.Combine(Path.GetTempPath(), "VeqloQuick_Tests_" + Guid.NewGuid().ToString("N"));

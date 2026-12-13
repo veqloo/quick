@@ -15,10 +15,14 @@ using ShapePath = System.Windows.Shapes.Path;
 
 namespace VeqloQuick
 {
-    // Apple-inspired design system for Veqlo Quick: quiet neutrals, one blue
-    // accent, pill buttons, soft cards, generous spacing. Original design,
-    // built with Segoe UI Variable (the closest native font on Windows).
-    // Every window and control takes its look from here.
+    // Veqlo Quick design system (1.3, Apple sheet): an iOS/macOS
+    // grouped sheet translated to WPF — system-grey grouped
+    // background, white inset groups with hairlines, native
+    // segmented control and switch, pill buttons, one sober accent
+    // (system blue) and no decorative colour or gradients, per
+    // Noel. Behaviour follows the apple-design skill (Emil
+    // Kowalski, MIT): springs, press feedback, interruptibility.
+    // See docs/design-system.md.
     public static class WpfTheme
     {
         [DllImport("dwmapi.dll")]
@@ -27,20 +31,30 @@ namespace VeqloQuick
         public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
         public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         public const int DWMWCP_ROUND = 2;
+        public const int DWMWA_BORDER_COLOR = 34;
+        public const int DWMWA_CAPTION_COLOR = 35;
 
         public static bool IsDarkMode = false;
 
-        // Shape tokens
-        public const double RadiusCard = 16;
-        public const double RadiusControl = 12;
-        public const double RadiusSmall = 10;
+        // Shape tokens. Concentric: window > group (12) > control (10).
+        public const double RadiusCard = 14;
+        public const double RadiusControl = 10;
+        public const double RadiusSmall = 8;
+        public const double RadiusFloatingBar = 18;
 
-        // Type tokens
-        public const double FontSizeTitle = 20;
-        public const double FontSizeSubtitle = 13;
-        public const double FontSizeBody = 13;
-        public const double FontSizeCaption = 12;
-        public const double FontSizeSmall = 11;
+        // Spacing tokens (4pt scale).
+        public const double SpaceWindow = 20;
+        public const double SpaceGroupGap = 24;
+        public const double SpaceRowInset = 16;
+        public const double RowMinHeight = 50;
+
+        // Type tokens (Segoe UI Variable, the native Windows face).
+        public const double FontSizeTitle = 28;
+        public const double FontSizeSubtitle = 15;
+        public const double FontSizeBody = 15;
+        public const double FontSizeCaption = 13;
+        public const double FontSizeSmall = 12;
+        public const double FontSizeSection = 13;
 
         public static SolidColorBrush BrushBackground;
         public static SolidColorBrush BrushSurface;
@@ -64,6 +78,16 @@ namespace VeqloQuick
         public static SolidColorBrush BrushError;
         public static SolidColorBrush BrushErrorHover;
         public static SolidColorBrush BrushErrorMuted;
+        // 1.3 grouped-list tokens.
+        public static SolidColorBrush BrushSeparator;
+        public static SolidColorBrush BrushSegmentTrack;
+        public static SolidColorBrush BrushSegmentSelected;
+        public static SolidColorBrush BrushFieldFill;
+        public static SolidColorBrush BrushFloating;
+        public static SolidColorBrush BrushAccentFill;
+        public static SolidColorBrush BrushSwitchOn;
+        public static SolidColorBrush BrushGlassEdge;
+        public static SolidColorBrush BrushGlassSpecular;
 
         public static FontFamily FontDisplay;
         public static FontFamily FontText;
@@ -79,6 +103,8 @@ namespace VeqloQuick
         public static Style SelectableCardStyle;
         public static Style SegmentStyle;
         public static Style SwitchStyle;
+        public static Style ListRowButtonStyle;
+        public static Style IconToggleStyle;
 
         static WpfTheme()
         {
@@ -104,6 +130,15 @@ namespace VeqloQuick
             BrushError = new SolidColorBrush();
             BrushErrorHover = new SolidColorBrush();
             BrushErrorMuted = new SolidColorBrush();
+            BrushSeparator = new SolidColorBrush();
+            BrushSegmentTrack = new SolidColorBrush();
+            BrushSegmentSelected = new SolidColorBrush();
+            BrushFieldFill = new SolidColorBrush();
+            BrushFloating = new SolidColorBrush();
+            BrushAccentFill = new SolidColorBrush();
+            BrushSwitchOn = new SolidColorBrush();
+            BrushGlassEdge = new SolidColorBrush();
+            BrushGlassSpecular = new SolidColorBrush();
 
             FontDisplay = new FontFamily("Segoe UI Variable Display, Segoe UI");
             FontText = new FontFamily("Segoe UI Variable Text, Segoe UI");
@@ -121,6 +156,8 @@ namespace VeqloQuick
             SelectableCardStyle = BuildSelectableCardStyle();
             SegmentStyle = BuildSegmentStyle();
             SwitchStyle = BuildSwitchStyle();
+            ListRowButtonStyle = BuildListRowButtonStyle();
+            IconToggleStyle = BuildIconToggleStyle();
 
             // Follow Windows light/dark changes while a window is open.
             // Brushes are mutated in place, so existing UI updates live.
@@ -138,55 +175,77 @@ namespace VeqloQuick
         {
             IsDarkMode = ReadWindowsDarkMode();
 
+            // Apple system palette, neutral: grouped grey background,
+            // white groups, black/white text, one sober accent
+            // (system blue) for the primary action, switch and links.
+            // No decorative colour, no gradients (Noel).
             if (IsDarkMode)
             {
-                BrushBackground.Color = Rgb(28, 28, 30);        // #1C1C1E
-                BrushSurface.Color = Rgb(44, 44, 46);           // #2C2C2E
-                BrushSurfaceHover.Color = Rgb(58, 58, 60);      // #3A3A3C
-                BrushSurfaceSelected.Color = Rgb(10, 42, 74);   // deep blue tint
-                BrushControlFill.Color = Rgb(58, 58, 60);       // #3A3A3C
-                BrushBorder.Color = Rgb(56, 56, 58);            // #38383A
-                BrushBorderHover.Color = Rgb(72, 72, 74);       // #48484A
-                BrushBorderSelected.Color = Rgb(41, 151, 255);  // #2997FF
-                BrushTextPrimary.Color = Rgb(245, 245, 247);    // #F5F5F7
-                BrushTextSecondary.Color = Rgb(161, 161, 166);  // #A1A1A6
-                BrushTextMuted.Color = Rgb(142, 142, 147);      // #8E8E93
-                BrushAccent.Color = Rgb(41, 151, 255);          // #2997FF
-                BrushAccentHover.Color = Rgb(64, 156, 255);     // #409CFF
-                BrushAccentPressed.Color = Rgb(0, 113, 227);    // #0071E3
-                BrushAccentMuted.Color = Color.FromArgb(46, 41, 151, 255);
-                BrushSuccess.Color = Rgb(48, 209, 88);          // #30D158
-                BrushSuccessMuted.Color = Color.FromArgb(36, 48, 209, 88);
-                BrushWarning.Color = Rgb(255, 159, 10);         // #FF9F0A
-                BrushWarningMuted.Color = Color.FromArgb(36, 255, 159, 10);
-                BrushError.Color = Rgb(255, 69, 58);            // #FF453A
+                BrushBackground.Color = Rgb(0, 0, 0);            // system black
+                BrushSurface.Color = Rgb(28, 28, 30);           // #1C1C1E
+                BrushSurfaceHover.Color = Rgb(44, 44, 46);      // #2C2C2E
+                BrushSurfaceSelected.Color = Rgb(58, 58, 60);   // #3A3A3C
+                BrushControlFill.Color = Color.FromArgb(61, 118, 118, 128);
+                BrushBorder.Color = Color.FromArgb(41, 84, 84, 88);
+                BrushBorderHover.Color = Color.FromArgb(77, 84, 84, 88);
+                BrushBorderSelected.Color = Rgb(10, 132, 255);
+                BrushTextPrimary.Color = Rgb(255, 255, 255);
+                BrushTextSecondary.Color = Color.FromArgb(153, 235, 235, 245);
+                BrushTextMuted.Color = Color.FromArgb(115, 235, 235, 245);
+                BrushAccent.Color = Rgb(10, 132, 255);          // system blue, dark
+                BrushAccentHover.Color = Rgb(64, 156, 255);
+                BrushAccentPressed.Color = Rgb(0, 113, 227);
+                BrushAccentMuted.Color = Color.FromArgb(38, 10, 132, 255);
+                BrushSuccess.Color = Rgb(48, 209, 88);
+                BrushSuccessMuted.Color = Color.FromArgb(38, 48, 209, 88);
+                BrushWarning.Color = Rgb(255, 159, 10);
+                BrushWarningMuted.Color = Color.FromArgb(38, 255, 159, 10);
+                BrushError.Color = Rgb(255, 69, 58);
                 BrushErrorHover.Color = Rgb(255, 105, 97);
-                BrushErrorMuted.Color = Color.FromArgb(36, 255, 69, 58);
+                BrushErrorMuted.Color = Color.FromArgb(38, 255, 69, 58);
+                BrushSeparator.Color = Color.FromArgb(41, 84, 84, 88);
+                BrushSegmentTrack.Color = Color.FromArgb(61, 118, 118, 128);
+                BrushSegmentSelected.Color = Rgb(99, 99, 102);  // #636366
+                BrushFieldFill.Color = Color.FromArgb(61, 118, 118, 128);
+                BrushFloating.Color = Color.FromArgb(205, 36, 36, 38);
+                BrushGlassEdge.Color = Color.FromArgb(46, 255, 255, 255);
+                BrushGlassSpecular.Color = Color.FromArgb(64, 255, 255, 255);
+                BrushAccentFill.Color = Rgb(10, 132, 255);
+                BrushSwitchOn.Color = Rgb(10, 132, 255);
             }
             else
             {
-                BrushBackground.Color = Rgb(245, 245, 247);     // #F5F5F7
-                BrushSurface.Color = Rgb(255, 255, 255);        // #FFFFFF
-                BrushSurfaceHover.Color = Rgb(251, 251, 253);   // #FBFBFD
-                BrushSurfaceSelected.Color = Rgb(232, 242, 254);
-                BrushControlFill.Color = Rgb(232, 232, 237);    // #E8E8ED
-                BrushBorder.Color = Rgb(227, 227, 232);
-                BrushBorderHover.Color = Rgb(210, 210, 215);    // #D2D2D7
-                BrushBorderSelected.Color = Rgb(0, 113, 227);   // #0071E3
-                BrushTextPrimary.Color = Rgb(29, 29, 31);       // #1D1D1F
-                BrushTextSecondary.Color = Rgb(110, 110, 115);  // #6E6E73
-                BrushTextMuted.Color = Rgb(134, 134, 139);      // #86868B
-                BrushAccent.Color = Rgb(0, 113, 227);           // #0071E3
-                BrushAccentHover.Color = Rgb(0, 119, 237);      // #0077ED
-                BrushAccentPressed.Color = Rgb(0, 96, 201);     // #0060C9
-                BrushAccentMuted.Color = Color.FromArgb(28, 0, 113, 227);
-                BrushSuccess.Color = Rgb(36, 138, 61);          // #248A3D
-                BrushSuccessMuted.Color = Color.FromArgb(28, 36, 138, 61);
-                BrushWarning.Color = Rgb(178, 80, 0);
-                BrushWarningMuted.Color = Color.FromArgb(28, 255, 159, 10);
-                BrushError.Color = Rgb(215, 0, 21);             // #D70015
-                BrushErrorHover.Color = Rgb(183, 0, 18);
-                BrushErrorMuted.Color = Color.FromArgb(24, 215, 0, 21);
+                BrushBackground.Color = Rgb(242, 242, 247);     // #F2F2F7 grouped bg
+                BrushSurface.Color = Rgb(255, 255, 255);
+                BrushSurfaceHover.Color = Rgb(242, 242, 247);
+                BrushSurfaceSelected.Color = Rgb(229, 229, 234);
+                BrushControlFill.Color = Color.FromArgb(31, 118, 118, 128);
+                BrushBorder.Color = Color.FromArgb(31, 60, 60, 67);
+                BrushBorderHover.Color = Color.FromArgb(51, 60, 60, 67);
+                BrushBorderSelected.Color = Rgb(0, 122, 255);
+                BrushTextPrimary.Color = Rgb(0, 0, 0);
+                BrushTextSecondary.Color = Color.FromArgb(153, 60, 60, 67);
+                BrushTextMuted.Color = Color.FromArgb(115, 60, 60, 67);
+                BrushAccent.Color = Rgb(0, 122, 255);           // system blue
+                BrushAccentHover.Color = Rgb(0, 113, 235);
+                BrushAccentPressed.Color = Rgb(0, 100, 210);
+                BrushAccentMuted.Color = Color.FromArgb(26, 0, 122, 255);
+                BrushSuccess.Color = Rgb(52, 199, 89);
+                BrushSuccessMuted.Color = Color.FromArgb(26, 52, 199, 89);
+                BrushWarning.Color = Rgb(255, 149, 0);
+                BrushWarningMuted.Color = Color.FromArgb(26, 255, 149, 0);
+                BrushError.Color = Rgb(255, 59, 48);
+                BrushErrorHover.Color = Rgb(215, 50, 40);
+                BrushErrorMuted.Color = Color.FromArgb(26, 255, 59, 48);
+                BrushSeparator.Color = Color.FromArgb(31, 60, 60, 67);
+                BrushSegmentTrack.Color = Color.FromArgb(31, 118, 118, 128);
+                BrushSegmentSelected.Color = Rgb(255, 255, 255);
+                BrushFieldFill.Color = Color.FromArgb(31, 118, 118, 128);
+                BrushFloating.Color = Color.FromArgb(198, 250, 250, 252);
+                BrushGlassEdge.Color = Color.FromArgb(140, 255, 255, 255);
+                BrushGlassSpecular.Color = Color.FromArgb(235, 255, 255, 255);
+                BrushAccentFill.Color = Rgb(0, 122, 255);
+                BrushSwitchOn.Color = Rgb(0, 122, 255);
             }
         }
 
@@ -217,40 +276,50 @@ namespace VeqloQuick
         // really shows it; in dark mode it is nearly invisible, as it should be).
         public static DropShadowEffect CardShadow()
         {
+            // Grouped surfaces sit flat on the grouped background (HIG:
+            // content layer is quiet). Kept for the selected segment only.
             return new DropShadowEffect
             {
                 Color = Colors.Black,
-                BlurRadius = 18,
-                Opacity = IsDarkMode ? 0.0 : 0.07,
-                ShadowDepth = 3,
+                BlurRadius = 8,
+                Opacity = IsDarkMode ? 0.35 : 0.10,
+                ShadowDepth = 2,
                 Direction = 270
             };
         }
 
-        private static DropShadowEffect FocusRing()
+        // The floating action bar is the one element allowed to float
+        // above the content (the Tahoe control layer, translated to WPF).
+        public static DropShadowEffect FloatingShadow()
         {
             return new DropShadowEffect
             {
-                Color = BrushAccent.Color,
-                BlurRadius = 8,
-                Opacity = 0.55,
-                ShadowDepth = 0
+                Color = Colors.Black,
+                BlurRadius = 28,
+                Opacity = IsDarkMode ? 0.45 : 0.14,
+                ShadowDepth = 6,
+                Direction = 270
             };
         }
+
+        // Focus is a 1.5px accent border (see templates). No blur
+        // effect: cheaper, and the shared accent brush follows the
+        // Windows theme live instead of a captured colour.
 
         private static Style BuildButtonStyle(bool primary, bool ghost, bool danger)
         {
             Style style = new Style(typeof(Button));
-            style.Setters.Add(new Setter(Button.HeightProperty, 36.0));
-            style.Setters.Add(new Setter(Button.MinWidthProperty, 92.0));
+            style.Setters.Add(new Setter(Button.HeightProperty, 44.0));
+            style.Setters.Add(new Setter(Button.MinWidthProperty, primary ? 128.0 : 96.0));
             style.Setters.Add(new Setter(Button.FontSizeProperty, FontSizeBody));
             style.Setters.Add(new Setter(Button.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(Button.FontWeightProperty,
                 primary || danger ? FontWeights.SemiBold : FontWeights.Medium));
             style.Setters.Add(new Setter(Button.CursorProperty, Cursors.Hand));
             style.Setters.Add(new Setter(Button.FocusVisualStyleProperty, null));
+            style.Setters.Add(new Setter(Button.PaddingProperty, new Thickness(22, 0, 22, 0)));
 
-            Brush normal = primary ? (Brush)BrushAccent : danger ? (Brush)BrushError
+            Brush normal = primary ? (Brush)BrushAccentFill : danger ? (Brush)BrushError
                 : ghost ? (Brush)Brushes.Transparent : (Brush)BrushControlFill;
             Brush hover = primary ? (Brush)BrushAccentHover : danger ? (Brush)BrushErrorHover
                 : (Brush)BrushSurfaceHover;
@@ -261,17 +330,39 @@ namespace VeqloQuick
 
             ControlTemplate template = new ControlTemplate(typeof(Button));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "btnBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(18)); // pill
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(22)); // pill, like iOS
             border.SetValue(Border.BackgroundProperty, normal);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-            border.SetValue(Border.PaddingProperty, new Thickness(20, 0, 20, 0));
+            // Padding comes from the button itself, so small icon
+            // buttons (Inspect pager) are not squeezed by 22px insets.
+            border.SetBinding(Border.PaddingProperty,
+                new System.Windows.Data.Binding("Padding")
+                {
+                    RelativeSource = new System.Windows.Data.RelativeSource(
+                        System.Windows.Data.RelativeSourceMode.TemplatedParent)
+                });
 
+            FrameworkElementFactory contentGrid = new FrameworkElementFactory(typeof(Grid));
             FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
             content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
             content.SetValue(TextElement.ForegroundProperty, text);
-            border.AppendChild(content);
+            contentGrid.AppendChild(content);
+            if (primary)
+            {
+                // Liquid-glass specular: a static 1px highlight along
+                // the top edge. Painted once, never animated.
+                FrameworkElementFactory spec = new FrameworkElementFactory(typeof(Border));
+                spec.SetValue(Border.HeightProperty, 1.0);
+                spec.SetValue(Border.MarginProperty, new Thickness(14, -9, 14, 0));
+                spec.SetValue(Border.VerticalAlignmentProperty, VerticalAlignment.Top);
+                spec.SetValue(Border.BackgroundProperty,
+                    new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)));
+                spec.SetValue(Border.IsHitTestVisibleProperty, false);
+                contentGrid.AppendChild(spec);
+            }
+            border.AppendChild(contentGrid);
             template.VisualTree = border;
 
             Trigger hoverTrigger = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
@@ -284,7 +375,6 @@ namespace VeqloQuick
 
             Trigger focusTrigger = new Trigger { Property = Button.IsKeyboardFocusedProperty, Value = true };
             focusTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, BrushAccent, "btnBorder"));
-            focusTrigger.Setters.Add(new Setter(Border.EffectProperty, FocusRing(), "btnBorder"));
             template.Triggers.Add(focusTrigger);
 
             Trigger disabledTrigger = new Trigger { Property = Button.IsEnabledProperty, Value = false };
@@ -307,8 +397,8 @@ namespace VeqloQuick
             FrameworkElementFactory grid = new FrameworkElementFactory(typeof(Grid));
 
             FrameworkElementFactory boxBorder = new FrameworkElementFactory(typeof(Border), "boxBorder");
-            boxBorder.SetValue(Border.WidthProperty, 20.0);
-            boxBorder.SetValue(Border.HeightProperty, 20.0);
+            boxBorder.SetValue(Border.WidthProperty, 22.0);
+            boxBorder.SetValue(Border.HeightProperty, 22.0);
             boxBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
             boxBorder.SetValue(Border.BorderBrushProperty, BrushBorderHover);
             boxBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1.2));
@@ -330,14 +420,14 @@ namespace VeqloQuick
             grid.AppendChild(boxBorder);
 
             FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
-            content.SetValue(ContentPresenter.MarginProperty, new Thickness(28, 0, 0, 0));
+            content.SetValue(ContentPresenter.MarginProperty, new Thickness(32, 0, 0, 0));
             content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
             content.SetValue(TextElement.ForegroundProperty, BrushTextPrimary);
             grid.AppendChild(content);
             template.VisualTree = grid;
 
             Trigger checkedTrigger = new Trigger { Property = CheckBox.IsCheckedProperty, Value = true };
-            checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushAccent, "boxBorder"));
+            checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushAccentFill, "boxBorder"));
             checkedTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, BrushAccent, "boxBorder"));
             checkedTrigger.Setters.Add(new Setter(ShapePath.VisibilityProperty, Visibility.Visible, "checkMark"));
             template.Triggers.Add(checkedTrigger);
@@ -348,7 +438,6 @@ namespace VeqloQuick
 
             Trigger focusTrigger = new Trigger { Property = CheckBox.IsKeyboardFocusedProperty, Value = true };
             focusTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, BrushAccent, "boxBorder"));
-            focusTrigger.Setters.Add(new Setter(Border.EffectProperty, FocusRing(), "boxBorder"));
             template.Triggers.Add(focusTrigger);
 
             Trigger disabledTrigger = new Trigger { Property = CheckBox.IsEnabledProperty, Value = false };
@@ -366,13 +455,15 @@ namespace VeqloQuick
             style.Setters.Add(new Setter(TextBox.FontFamilyProperty, FontText));
             style.Setters.Add(new Setter(TextBox.ForegroundProperty, BrushTextPrimary));
             style.Setters.Add(new Setter(TextBox.CaretBrushProperty, BrushAccent));
-            style.Setters.Add(new Setter(TextBox.PaddingProperty, new Thickness(12, 7, 12, 7)));
+            style.Setters.Add(new Setter(TextBox.PaddingProperty, new Thickness(12, 0, 12, 0)));
+            style.Setters.Add(new Setter(TextBox.HeightProperty, 40.0));
+            style.Setters.Add(new Setter(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center));
             style.Setters.Add(new Setter(TextBox.FocusVisualStyleProperty, null));
 
             ControlTemplate template = new ControlTemplate(typeof(TextBox));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "txtBorder");
             border.SetValue(Border.CornerRadiusProperty, new CornerRadius(RadiusControl));
-            border.SetValue(Border.BackgroundProperty, BrushControlFill);
+            border.SetValue(Border.BackgroundProperty, BrushFieldFill);
             border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1.5));
 
@@ -408,9 +499,9 @@ namespace VeqloQuick
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "cardBorder");
             border.SetValue(Border.CornerRadiusProperty, new CornerRadius(RadiusCard));
             border.SetValue(Border.BackgroundProperty, BrushSurface);
-            border.SetValue(Border.BorderBrushProperty, BrushBorder);
-            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            border.SetValue(Border.PaddingProperty, new Thickness(14, 11, 14, 11));
+            border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+            border.SetValue(Border.BorderThicknessProperty, new Thickness(1.5));
+            border.SetValue(Border.PaddingProperty, new Thickness(16, 13, 16, 13));
 
             FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
             border.AppendChild(content);
@@ -418,7 +509,6 @@ namespace VeqloQuick
 
             Trigger hoverTrigger = new Trigger { Property = ToggleButton.IsMouseOverProperty, Value = true };
             hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushSurfaceHover, "cardBorder"));
-            hoverTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, BrushBorderHover, "cardBorder"));
             template.Triggers.Add(hoverTrigger);
 
             Trigger checkedTrigger = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
@@ -429,7 +519,6 @@ namespace VeqloQuick
 
             Trigger focusTrigger = new Trigger { Property = ToggleButton.IsKeyboardFocusedProperty, Value = true };
             focusTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, BrushAccent, "cardBorder"));
-            focusTrigger.Setters.Add(new Setter(Border.EffectProperty, FocusRing(), "cardBorder"));
             template.Triggers.Add(focusTrigger);
 
             Trigger disabledTrigger = new Trigger { Property = ToggleButton.IsEnabledProperty, Value = false };
@@ -444,18 +533,18 @@ namespace VeqloQuick
         {
             Style style = new Style(typeof(ToggleButton));
             style.Setters.Add(new Setter(ToggleButton.FontFamilyProperty, FontText));
-            style.Setters.Add(new Setter(ToggleButton.FontSizeProperty, FontSizeCaption));
+            style.Setters.Add(new Setter(ToggleButton.FontSizeProperty, 14.0));
             style.Setters.Add(new Setter(ToggleButton.CursorProperty, Cursors.Hand));
             style.Setters.Add(new Setter(ToggleButton.FocusVisualStyleProperty, null));
-            style.Setters.Add(new Setter(ToggleButton.HeightProperty, 30.0));
+            style.Setters.Add(new Setter(ToggleButton.HeightProperty, 34.0));
 
             ControlTemplate template = new ControlTemplate(typeof(ToggleButton));
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "segBorder");
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(15));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
             border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-            border.SetValue(Border.PaddingProperty, new Thickness(12, 0, 12, 0));
+            border.SetValue(Border.PaddingProperty, new Thickness(10, 0, 10, 0));
 
             FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
             content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
@@ -468,10 +557,12 @@ namespace VeqloQuick
             hoverTrigger.Setters.Add(new Setter(TextElement.ForegroundProperty, BrushTextPrimary, "segBorder"));
             template.Triggers.Add(hoverTrigger);
 
+            // The selected pill is a separate indicator that springs
+            // between segments (see CreateSegmentedControl); the segment
+            // itself only changes its label weight/color.
             Trigger checkedTrigger = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-            checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushSurface, "segBorder"));
+            checkedTrigger.Setters.Add(new Setter(TextElement.FontWeightProperty, FontWeights.SemiBold, "segBorder"));
             checkedTrigger.Setters.Add(new Setter(TextElement.ForegroundProperty, BrushTextPrimary, "segBorder"));
-            checkedTrigger.Setters.Add(new Setter(Border.EffectProperty, CardShadow(), "segBorder"));
             template.Triggers.Add(checkedTrigger);
 
             Trigger focusTrigger = new Trigger { Property = ToggleButton.IsKeyboardFocusedProperty, Value = true };
@@ -486,22 +577,22 @@ namespace VeqloQuick
         private static Style BuildSwitchStyle()
         {
             Style style = new Style(typeof(ToggleButton));
-            style.Setters.Add(new Setter(ToggleButton.WidthProperty, 46.0));
-            style.Setters.Add(new Setter(ToggleButton.HeightProperty, 28.0));
+            style.Setters.Add(new Setter(ToggleButton.WidthProperty, 51.0));
+            style.Setters.Add(new Setter(ToggleButton.HeightProperty, 31.0));
             style.Setters.Add(new Setter(ToggleButton.CursorProperty, Cursors.Hand));
             style.Setters.Add(new Setter(ToggleButton.FocusVisualStyleProperty, null));
 
             ControlTemplate template = new ControlTemplate(typeof(ToggleButton));
             FrameworkElementFactory track = new FrameworkElementFactory(typeof(Border), "track");
-            track.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
-            track.SetValue(Border.BackgroundProperty, BrushControlFill);
+            track.SetValue(Border.CornerRadiusProperty, new CornerRadius(16));
+            track.SetValue(Border.BackgroundProperty, BrushSegmentTrack);
             track.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             track.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
 
             FrameworkElementFactory knob = new FrameworkElementFactory(typeof(Border), "knob");
-            knob.SetValue(Border.WidthProperty, 24.0);
-            knob.SetValue(Border.HeightProperty, 24.0);
-            knob.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
+            knob.SetValue(Border.WidthProperty, 27.0);
+            knob.SetValue(Border.HeightProperty, 27.0);
+            knob.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
             knob.SetValue(Border.BackgroundProperty, Brushes.White);
             knob.SetValue(Border.HorizontalAlignmentProperty, HorizontalAlignment.Left);
             knob.SetValue(Border.VerticalAlignmentProperty, VerticalAlignment.Center);
@@ -510,7 +601,7 @@ namespace VeqloQuick
             {
                 Color = Colors.Black,
                 BlurRadius = 5,
-                Opacity = 0.25,
+                Opacity = 0.16,
                 ShadowDepth = 1,
                 Direction = 270
             });
@@ -518,14 +609,13 @@ namespace VeqloQuick
             template.VisualTree = track;
 
             Trigger checkedTrigger = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-            checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushSuccess, "track"));
+            checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushSwitchOn, "track"));
             checkedTrigger.Setters.Add(new Setter(Border.HorizontalAlignmentProperty, HorizontalAlignment.Right, "knob"));
             checkedTrigger.Setters.Add(new Setter(Border.MarginProperty, new Thickness(0, 0, 2, 0), "knob"));
             template.Triggers.Add(checkedTrigger);
 
             Trigger focusTrigger = new Trigger { Property = ToggleButton.IsKeyboardFocusedProperty, Value = true };
             focusTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, BrushAccent, "track"));
-            focusTrigger.Setters.Add(new Setter(Border.EffectProperty, FocusRing(), "track"));
             template.Triggers.Add(focusTrigger);
 
             Trigger disabledTrigger = new Trigger { Property = ToggleButton.IsEnabledProperty, Value = false };
@@ -536,63 +626,282 @@ namespace VeqloQuick
             return style;
         }
 
+        // Full-width grouped-list action row (Settings style): label left,
+        // chevron right, hairline handled by the caller. Real Button, so
+        // keyboard/focus/screen readers keep working.
+        private static Style BuildListRowButtonStyle()
+        {
+            Style style = new Style(typeof(Button));
+            style.Setters.Add(new Setter(Button.FontFamilyProperty, FontText));
+            style.Setters.Add(new Setter(Button.FontSizeProperty, FontSizeBody));
+            style.Setters.Add(new Setter(Button.CursorProperty, Cursors.Hand));
+            style.Setters.Add(new Setter(Button.FocusVisualStyleProperty, null));
+            style.Setters.Add(new Setter(Button.MinHeightProperty, RowMinHeight));
+            style.Setters.Add(new Setter(Button.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+
+            ControlTemplate template = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "rowBorder");
+            border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            border.SetValue(Border.PaddingProperty, new Thickness(SpaceRowInset, 10, SpaceRowInset, 10));
+
+            FrameworkElementFactory grid = new FrameworkElementFactory(typeof(Grid));
+            FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+            content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            content.SetValue(TextElement.ForegroundProperty, BrushTextPrimary);
+            grid.AppendChild(content);
+
+            FrameworkElementFactory chevron = new FrameworkElementFactory(typeof(ShapePath), "chevron");
+            chevron.SetValue(ShapePath.DataProperty, Geometry.Parse(LucideIcons.ChevronRight));
+            chevron.SetValue(ShapePath.StrokeProperty, BrushTextMuted);
+            chevron.SetValue(ShapePath.StrokeThicknessProperty, 2.0);
+            chevron.SetValue(ShapePath.StrokeStartLineCapProperty, PenLineCap.Round);
+            chevron.SetValue(ShapePath.StrokeEndLineCapProperty, PenLineCap.Round);
+            chevron.SetValue(ShapePath.WidthProperty, 16.0);
+            chevron.SetValue(ShapePath.HeightProperty, 16.0);
+            chevron.SetValue(ShapePath.StretchProperty, Stretch.Uniform);
+            chevron.SetValue(ShapePath.HorizontalAlignmentProperty, HorizontalAlignment.Right);
+            chevron.SetValue(ShapePath.VerticalAlignmentProperty, VerticalAlignment.Center);
+            grid.AppendChild(chevron);
+
+            border.AppendChild(grid);
+            template.VisualTree = border;
+
+            Trigger hover = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, BrushSurfaceHover, "rowBorder"));
+            template.Triggers.Add(hover);
+
+            Trigger pressed = new Trigger { Property = Button.IsPressedProperty, Value = true };
+            pressed.Setters.Add(new Setter(Border.BackgroundProperty, BrushSurfaceSelected, "rowBorder"));
+            template.Triggers.Add(pressed);
+
+            Trigger focus = new Trigger { Property = Button.IsKeyboardFocusedProperty, Value = true };
+            focus.Setters.Add(new Setter(Border.BackgroundProperty, BrushSurfaceSelected, "rowBorder"));
+            template.Triggers.Add(focus);
+
+            Trigger disabled = new Trigger { Property = Button.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(Border.OpacityProperty, 0.4, "rowBorder"));
+            template.Triggers.Add(disabled);
+
+            style.Setters.Add(new Setter(Button.TemplateProperty, template));
+            return style;
+        }
+
+        // Circular icon toggle (aspect-ratio lock): quiet fill, accent when on.
+        private static Style BuildIconToggleStyle()
+        {
+            Style style = new Style(typeof(ToggleButton));
+            style.Setters.Add(new Setter(ToggleButton.CursorProperty, Cursors.Hand));
+            style.Setters.Add(new Setter(ToggleButton.FocusVisualStyleProperty, null));
+            style.Setters.Add(new Setter(ToggleButton.WidthProperty, 40.0));
+            style.Setters.Add(new Setter(ToggleButton.HeightProperty, 40.0));
+
+            ControlTemplate template = new ControlTemplate(typeof(ToggleButton));
+            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "iconBorder");
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(20));
+            border.SetValue(Border.BackgroundProperty, BrushSegmentTrack);
+            border.SetValue(Border.BorderThicknessProperty, new Thickness(1.5));
+            border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+            FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(content);
+            template.VisualTree = border;
+
+            Trigger hover = new Trigger { Property = ToggleButton.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, BrushSurfaceHover, "iconBorder"));
+            template.Triggers.Add(hover);
+
+            Trigger checkedTrigger = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+            checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, BrushAccentMuted, "iconBorder"));
+            template.Triggers.Add(checkedTrigger);
+
+            Trigger focus = new Trigger { Property = ToggleButton.IsKeyboardFocusedProperty, Value = true };
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, BrushAccent, "iconBorder"));
+            template.Triggers.Add(focus);
+
+            Trigger disabled = new Trigger { Property = ToggleButton.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(Border.OpacityProperty, 0.4, "iconBorder"));
+            template.Triggers.Add(disabled);
+
+            style.Setters.Add(new Setter(ToggleButton.TemplateProperty, template));
+            return style;
+        }
+
         // --- Factories ---
 
         public static Button CreatePrimaryButton(string text)
         {
-            return new Button { Content = text, Style = PrimaryButtonStyle };
+            Button btn = new Button { Content = text, Style = PrimaryButtonStyle };
+            Motion.AttachPressFeedback(btn);
+            return btn;
         }
 
         public static Button CreateSecondaryButton(string text)
         {
-            return new Button { Content = text, Style = SecondaryButtonStyle };
+            Button btn = new Button { Content = text, Style = SecondaryButtonStyle };
+            Motion.AttachPressFeedback(btn);
+            return btn;
         }
 
         public static Button CreateGhostButton(string text)
         {
             Button btn = new Button { Content = text, Style = GhostButtonStyle };
+            Motion.AttachPressFeedback(btn, 0.95);
             btn.MinWidth = 0;
-            btn.Height = 32;
+            btn.Height = 44;
             return btn;
         }
 
         public static Button CreateDangerButton(string text)
         {
-            return new Button { Content = text, Style = DangerButtonStyle };
+            Button btn = new Button { Content = text, Style = DangerButtonStyle };
+            Motion.AttachPressFeedback(btn);
+            return btn;
         }
 
         public static CheckBox CreateCheckBox(string text, bool isChecked)
         {
-            return new CheckBox { Content = text, IsChecked = isChecked, Style = ModernCheckBoxStyle };
+            CheckBox box = new CheckBox { Content = text, IsChecked = isChecked, Style = ModernCheckBoxStyle };
+            Motion.AttachPressFeedback(box, 0.98);
+            return box;
         }
 
         public static TextBox CreateTextBox(string text)
         {
-            return new TextBox { Text = text, Style = ModernTextBoxStyle };
+            TextBox box = new TextBox { Text = text, Style = ModernTextBoxStyle };
+            // Enter confirms the field, Esc leaves it. Neither may
+            // fall through to the window default/cancel buttons and
+            // start (or abort) the operation by accident.
+            box.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter)
+                {
+                    e.Handled = true;
+                    box.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                }
+                else if (e.Key == Key.Escape)
+                {
+                    e.Handled = true;
+                    Keyboard.ClearFocus();
+                }
+            };
+            return box;
         }
 
+        // A grouped inset list surface: flat, borderless, no shadow.
+        // Rows inside carry their own inset padding and hairlines.
         public static Border CreateCard()
         {
+            return CreateGroup();
+        }
+
+        public static Border CreateGroup()
+        {
+            // Inset grouped list surface (iOS Settings): white group
+            // on the system-grey background, continuous corners,
+            // hairlines between rows, no border, no shadow.
             return new Border
             {
                 Background = BrushSurface,
-                BorderBrush = BrushBorder,
-                BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(RadiusCard),
-                Padding = new Thickness(16, 14, 16, 14),
-                Effect = CardShadow()
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                ClipToBounds = true
             };
         }
 
+        // Wrap a row with the standard grouped-list inset.
+        public static Border PadRow(UIElement row)
+        {
+            return PadRow(row, 11);
+        }
+
+        public static Border PadRow(UIElement row, double vertical)
+        {
+            return new Border
+            {
+                Padding = new Thickness(SpaceRowInset, vertical, SpaceRowInset, vertical),
+                Child = row
+            };
+        }
+
+        // Hairline separator, inset from the left like Settings lists.
+        public static Border CreateHairline()
+        {
+            return new Border
+            {
+                Height = 1,
+                Background = BrushSeparator,
+                Margin = new Thickness(SpaceRowInset, 0, 0, 0)
+            };
+        }
+
+        // Plain footer bar: flat surface, hairline border, small radius.
+        // It stays put like a normal window footer; the springs in the
+        // buttons are where the life is.
+        public static Border CreateFloatingBar()
+        {
+            // Liquid glass, cheap: translucent fill, bright specular
+            // top edge, layered static shadow drawn as plain rounded
+            // rects (LiquidGlassBorder). No backdrop blur and no
+            // DropShadowEffect, so pressing a button inside never
+            // re-renders a blurred subtree. See docs/design-system.md.
+            return new LiquidGlassBorder
+            {
+                CornerRadius = new CornerRadius(RadiusFloatingBar),
+                Padding = new Thickness(10, 8, 10, 8)
+            };
+        }
+
+        // Small monochrome V mark. No colour, no dot: just a letter in a
+        // rounded square, black on light and white on dark.
+        public static Border CreateAppMark(double size)
+        {
+            Grid grid = new Grid { Width = size, Height = size };
+            grid.Children.Add(new Border
+            {
+                Background = BrushAccentFill,
+                CornerRadius = new CornerRadius(size * 0.24)
+            });
+            grid.Children.Add(new TextBlock
+            {
+                Text = "V",
+                FontSize = size * 0.56,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = FontDisplay,
+                Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, -size * 0.04, 0, 0)
+            });
+            return new Border { Child = grid, Width = size, Height = size };
+        }
+
+        // Grouped-list section header: small, uppercase, secondary,
+        // aligned with the row text inside the group below it.
         public static TextBlock CreateSectionLabel(string text)
+        {
+            return new TextBlock
+            {
+                Text = text.ToUpperInvariant(),
+                FontSize = FontSizeSection,
+                FontWeight = FontWeights.Regular,
+                Foreground = BrushTextSecondary,
+                Margin = new Thickness(SpaceRowInset, 0, 0, 7)
+            };
+        }
+
+        // Explanatory note under a group (section footer).
+        public static TextBlock CreateSectionFooter(string text)
         {
             return new TextBlock
             {
                 Text = text,
                 FontSize = FontSizeCaption,
-                FontWeight = FontWeights.SemiBold,
                 Foreground = BrushTextSecondary,
-                Margin = new Thickness(2, 0, 0, 8)
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(SpaceRowInset, 8, SpaceRowInset, 0)
             };
         }
 
@@ -607,11 +916,29 @@ namespace VeqloQuick
             };
         }
 
+        // Tabular figures for values that change (quality %, sizes,
+        // counts) so digits do not jitter. better-typography.
+        public static TextBlock Tabular(TextBlock text)
+        {
+            Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+            return text;
+        }
+
+        private static bool IsDescendantOf(DependencyObject node, DependencyObject ancestor)
+        {
+            while (node != null)
+            {
+                if (node == ancestor) return true;
+                node = VisualTreeHelper.GetParent(node);
+            }
+            return false;
+        }
+
         // Label + switch row. Returns the row; the toggle is given back via out.
         public static Grid CreateSwitchRow(string label, string caption, bool isChecked,
             out ToggleButton toggle)
         {
-            Grid grid = new Grid();
+            Grid grid = new Grid { MinHeight = RowMinHeight - 24 };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -628,18 +955,17 @@ namespace VeqloQuick
                 textStack.Children.Add(new TextBlock
                 {
                     Text = caption,
-                    FontSize = FontSizeSmall,
+                    FontSize = FontSizeCaption,
                     Foreground = BrushTextSecondary,
                     TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 1, 12, 0)
+                    Margin = new Thickness(0, 2, 16, 0)
                 });
             }
             Grid.SetColumn(textStack, 0);
             grid.Children.Add(textStack);
 
-            toggle = new ToggleButton
+            toggle = new AppleSwitch
             {
-                Style = SwitchStyle,
                 IsChecked = isChecked,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -647,20 +973,36 @@ namespace VeqloQuick
             Grid.SetColumn(toggle, 1);
             grid.Children.Add(toggle);
 
+            // The whole row toggles, not just the 51px switch.
+            ToggleButton rowToggle = toggle;
+            grid.Cursor = Cursors.Hand;
+            grid.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+            {
+                if (!rowToggle.IsEnabled) return;
+                if (e.OriginalSource is DependencyObject &&
+                    IsDescendantOf((DependencyObject)e.OriginalSource, rowToggle))
+                    return;
+                rowToggle.IsChecked = rowToggle.IsChecked != true;
+                rowToggle.RaiseEvent(new RoutedEventArgs(
+                    System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            };
+
             return grid;
         }
 
-        // Segmented control: a pill track with mutually exclusive segments.
-        // onSelected receives the chosen index. Returns the track; call
-        // SetSegmentedIndex to change selection from code.
+        // Segmented control: pill track, mutually exclusive segments,
+        // and a selected indicator that springs between them from its
+        // current position (interruptible, velocity-carrying). Press
+        // feedback fires on pointer-down, selection commits on click.
         public static Border CreateSegmentedControl(string[] options, int selectedIndex,
             Action<int> onSelected)
         {
             Border track = new Border
             {
-                Background = BrushControlFill,
-                CornerRadius = new CornerRadius(17),
-                Padding = new Thickness(3)
+                Background = BrushSegmentTrack,
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(2),
+                ClipToBounds = true
             };
 
             Grid grid = new Grid();
@@ -669,7 +1011,54 @@ namespace VeqloQuick
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             }
 
+            // Sliding indicator behind the labels.
+            Border indicator = new Border
+            {
+                Background = BrushSegmentSelected,
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(0.5),
+                BorderBrush = BrushBorder,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                IsHitTestVisible = false
+            };
+            TranslateTransform indicatorShift = new TranslateTransform(0, 0);
+            indicator.RenderTransform = indicatorShift;
+            Grid.SetColumnSpan(indicator, options.Length);
+            grid.Children.Add(indicator);
+
             ToggleButton[] segments = new ToggleButton[options.Length];
+            int[] current = new int[] { selectedIndex };
+            SpringValue indicatorSpring = new SpringValue(0, delegate(double x)
+            {
+                indicatorShift.X = x;
+            });
+
+            Action<bool> placeIndicator = delegate(bool animate)
+            {
+                double segW = grid.ActualWidth / Math.Max(1, options.Length);
+                if (segW <= 0) return;
+                indicator.Width = segW;
+                if (current[0] < 0 || current[0] >= options.Length)
+                {
+                    // No selection (custom value): hide the pill
+                    // instead of parking it outside the track.
+                    indicator.Visibility = Visibility.Collapsed;
+                    indicatorSpring.Stop();
+                    return;
+                }
+                indicator.Visibility = Visibility.Visible;
+                double targetX = current[0] * segW;
+                if (animate)
+                    indicatorSpring.AnimateTo(targetX, 0.82, 0.34);
+                else if (!indicatorSpring.IsRunning)
+                    indicatorSpring.Set(targetX);
+                // If a spring is already carrying the pill there, a
+                // same-index re-place must not snap it (that killed
+                // the animation in Convert/Compress).
+            };
+            grid.SizeChanged += delegate { placeIndicator(false); };
+
             for (int i = 0; i < options.Length; i++)
             {
                 int index = i;
@@ -681,13 +1070,40 @@ namespace VeqloQuick
                     Tag = index
                 };
                 AutomationProperties.SetName(segment, options[i]);
+                Motion.AttachPressFeedback(segment, 0.96);
+                // One tab stop for the whole control, arrows move
+                // the selection like a radio group.
+                segment.Focusable = index == Math.Max(0, selectedIndex);
                 segment.Click += delegate
                 {
+                    current[0] = index;
                     for (int j = 0; j < segments.Length; j++)
                     {
                         segments[j].IsChecked = (j == index);
+                        segments[j].Focusable = (j == index);
                     }
+                    placeIndicator(true);
                     if (onSelected != null) onSelected(index);
+                };
+                segment.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+                {
+                    int next = -1;
+                    if (e.Key == Key.Right) next = Math.Min(segments.Length - 1, index + 1);
+                    else if (e.Key == Key.Left) next = Math.Max(0, index - 1);
+                    else if (e.Key == Key.Home) next = 0;
+                    else if (e.Key == Key.End) next = segments.Length - 1;
+                    if (next < 0 || next == index) return;
+                    e.Handled = true;
+                    segments[next].Focus();
+                    segments[next].IsChecked = true;
+                    current[0] = next;
+                    for (int j = 0; j < segments.Length; j++)
+                    {
+                        segments[j].IsChecked = (j == next);
+                        segments[j].Focusable = (j == next);
+                    }
+                    placeIndicator(true);
+                    if (onSelected != null) onSelected(next);
                 };
                 segments[i] = segment;
                 Grid.SetColumn(segment, i);
@@ -695,18 +1111,28 @@ namespace VeqloQuick
             }
 
             track.Child = grid;
-            track.Tag = segments;
+            track.Tag = new object[] { segments, current, placeIndicator };
             return track;
         }
 
         public static void SetSegmentedIndex(Border track, int selectedIndex)
         {
-            ToggleButton[] segments = track.Tag as ToggleButton[];
-            if (segments == null) return;
+            object[] state = track.Tag as object[];
+            if (state == null) return;
+            ToggleButton[] segments = (ToggleButton[])state[0];
+            int[] current = (int[])state[1];
+            Action<bool> placeIndicator = (Action<bool>)state[2];
+            bool changed = current[0] != selectedIndex;
+            current[0] = selectedIndex;
             for (int i = 0; i < segments.Length; i++)
             {
                 segments[i].IsChecked = (i == selectedIndex);
+                segments[i].Focusable = selectedIndex >= 0
+                    ? i == selectedIndex : i == 0;
             }
+            // Same index: do not snap a pill that is already
+            // springing there; placeIndicator guards that itself.
+            placeIndicator(changed);
         }
 
         public static void ApplyToWindow(Window win)
@@ -732,12 +1158,19 @@ namespace VeqloQuick
                 ApplyDwmChrome(win);
             };
 
-            // Keep the title bar in sync when Windows flips light/dark.
+            // Keep the title bar in sync when Windows flips light/dark,
+            // and unhook on close so the window is not captured forever.
+            UserPreferenceChangedEventHandler onPref = delegate
+            {
+                win.Dispatcher.BeginInvoke((Action)delegate { ApplyDwmChrome(win); });
+            };
             try
             {
-                SystemEvents.UserPreferenceChanged += delegate
+                SystemEvents.UserPreferenceChanged += onPref;
+                win.Closed += delegate
                 {
-                    win.Dispatcher.BeginInvoke((Action)delegate { ApplyDwmChrome(win); });
+                    try { SystemEvents.UserPreferenceChanged -= onPref; }
+                    catch { }
                 };
             }
             catch { }
@@ -753,12 +1186,122 @@ namespace VeqloQuick
                 DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
                 int round = DWMWCP_ROUND;
                 DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+                // Blend the title bar into the grouped background so the
+                // sheet reads as one surface. COLORREF is 0x00BBGGRR.
+                Color bg = BrushBackground.Color;
+                int caption = bg.R | (bg.G << 8) | (bg.B << 16);
+                DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref caption, sizeof(int));
+                DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref caption, sizeof(int));
             }
             catch { }
         }
     }
 
     // Slider with keyboard, wheel, focus ring and a proper disabled look.
+
+    // iOS switch with physical motion: the knob springs between ends
+    // (damping 0.8, response 0.3 — momentum earns a hint of bounce),
+    // stretches while pressed, and the track color cross-fades with
+    // the same spring so cause and feedback share a frame.
+    public class AppleSwitch : ToggleButton
+    {
+        private readonly Border _track;
+        private readonly Border _knob;
+        private readonly SolidColorBrush _trackBrush;
+        private readonly TranslateTransform _knobShift;
+        private readonly SpringValue _spring;
+        private bool _pressed;
+
+        public AppleSwitch()
+        {
+            Width = 51;
+            Height = 31;
+            Cursor = Cursors.Hand;
+            Focusable = true;
+            FocusVisualStyle = null;
+            Background = Brushes.Transparent;
+            BorderThickness = new Thickness(0);
+            _trackBrush = new SolidColorBrush(WpfTheme.BrushSegmentTrack.Color);
+            _track = new Border
+            {
+                CornerRadius = new CornerRadius(16),
+                Background = _trackBrush,
+                BorderThickness = new Thickness(1.5),
+                BorderBrush = Brushes.Transparent
+            };
+            _knob = new Border
+            {
+                Width = 27,
+                Height = 27,
+                CornerRadius = new CornerRadius(14),
+                Background = Brushes.White,
+                BorderThickness = new Thickness(0.5),
+                BorderBrush = WpfTheme.BrushBorder,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _knobShift = new TranslateTransform(2, 0);
+            _knob.RenderTransform = _knobShift;
+            _track.Child = _knob;
+            Content = _track;
+            // Bare template: just the content, no chrome of its own.
+            ControlTemplate template = new ControlTemplate(typeof(ToggleButton));
+            FrameworkElementFactory presenter =
+                new FrameworkElementFactory(typeof(ContentPresenter));
+            template.VisualTree = presenter;
+            Template = template;
+
+            _spring = new SpringValue(0, delegate(double t)
+            {
+                double clamped = Math.Max(0, Math.Min(1, t));
+                double travel = 20;
+                double stretch = _pressed ? 5 : 0;
+                _knob.Width = 27 + stretch;
+                _knobShift.X = 2 + clamped * (travel - stretch * clamped);
+                // Mutate one brush: no allocation per frame, and the
+                // endpoints read the shared theme brushes live, so a
+                // Windows theme flip is picked up on the next frame.
+                _trackBrush.Color = LerpColor(
+                    WpfTheme.BrushSegmentTrack.Color,
+                    WpfTheme.BrushSwitchOn.Color, clamped);
+            });
+
+            Checked += delegate { _spring.AnimateTo(1, 0.8, 0.3); };
+            Unchecked += delegate { _spring.AnimateTo(0, 0.8, 0.3); };
+            PreviewMouseLeftButtonDown += delegate
+            {
+                if (!IsEnabled) return;
+                _pressed = true;
+                _spring.AnimateTo(IsChecked == true ? 1 : 0, 1.0, 0.2);
+            };
+            PreviewMouseLeftButtonUp += delegate { ReleasePress(); };
+            MouseLeave += delegate { ReleasePress(); };
+            LostMouseCapture += delegate { ReleasePress(); };
+            GotKeyboardFocus += delegate { _track.BorderBrush = WpfTheme.BrushAccent; };
+            LostKeyboardFocus += delegate { _track.BorderBrush = Brushes.Transparent; };
+            IsEnabledChanged += delegate { Opacity = IsEnabled ? 1.0 : 0.45; };
+            Loaded += delegate { _spring.Set(IsChecked == true ? 1 : 0); };
+        }
+
+        private void ReleasePress()
+        {
+            if (!_pressed) return;
+            _pressed = false;
+            // Re-apply so the knob unstretches even when the press
+            // ends outside the switch without toggling it.
+            _spring.AnimateTo(IsChecked == true ? 1 : 0, 1.0, 0.2);
+        }
+
+        private static Color LerpColor(Color a, Color b, double t)
+        {
+            return Color.FromArgb(
+                (byte)(a.A + (b.A - a.A) * t),
+                (byte)(a.R + (b.R - a.R) * t),
+                (byte)(a.G + (b.G - a.G) * t),
+                (byte)(a.B + (b.B - a.B) * t));
+        }
+    }
+
     public class ModernSliderControl : UserControl
     {
         public event EventHandler<double> ValueChanged;
@@ -772,6 +1315,9 @@ namespace VeqloQuick
         private Border _trackFill;
         private Border _thumb;
         private Canvas _canvas;
+        private ScaleTransform _thumbScale;
+        private SpringValue _thumbSpring;
+        private double _rubberOffset;
 
         public double Minimum
         {
@@ -802,7 +1348,7 @@ namespace VeqloQuick
 
         public ModernSliderControl()
         {
-            Height = 28;
+            Height = 30;
             Cursor = Cursors.Hand;
             Focusable = true;
             FocusVisualStyle = null;
@@ -815,7 +1361,7 @@ namespace VeqloQuick
             {
                 Height = 5,
                 CornerRadius = new CornerRadius(2.5),
-                Background = WpfTheme.BrushControlFill,
+                Background = WpfTheme.BrushSegmentTrack,
                 VerticalAlignment = VerticalAlignment.Center
             };
             root.Children.Add(_trackBg);
@@ -824,7 +1370,7 @@ namespace VeqloQuick
             {
                 Height = 5,
                 CornerRadius = new CornerRadius(2.5),
-                Background = WpfTheme.BrushAccent,
+                Background = WpfTheme.BrushAccentFill,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -832,21 +1378,21 @@ namespace VeqloQuick
 
             _thumb = new Border
             {
-                Width = 22,
-                Height = 22,
-                CornerRadius = new CornerRadius(11),
+                Width = 24,
+                Height = 24,
+                CornerRadius = new CornerRadius(12),
                 Background = Brushes.White,
-                BorderBrush = Brushes.Transparent,
-                BorderThickness = new Thickness(2),
-                Effect = new DropShadowEffect
-                {
-                    Color = Colors.Black,
-                    BlurRadius = 6,
-                    Opacity = 0.28,
-                    ShadowDepth = 1,
-                    Direction = 270
-                }
+                BorderBrush = WpfTheme.BrushBorder,
+                BorderThickness = new Thickness(1)
             };
+            _thumbScale = new ScaleTransform(1, 1);
+            _thumb.RenderTransform = _thumbScale;
+            _thumb.RenderTransformOrigin = new Point(0.5, 0.5);
+            _thumbSpring = new SpringValue(1, delegate(double v)
+            {
+                _thumbScale.ScaleX = v;
+                _thumbScale.ScaleY = v;
+            });
             _canvas.Children.Add(_thumb);
             root.Children.Add(_canvas);
             Content = root;
@@ -854,8 +1400,15 @@ namespace VeqloQuick
             SizeChanged += delegate { UpdateLayoutPositions(); };
             IsEnabledChanged += delegate { Opacity = IsEnabled ? 1.0 : 0.4; };
             GotKeyboardFocus += delegate { _thumb.BorderBrush = WpfTheme.BrushAccent; };
-            LostKeyboardFocus += delegate { _thumb.BorderBrush = Brushes.Transparent; };
-            LostMouseCapture += delegate { _isDragging = false; };
+            LostKeyboardFocus += delegate { _thumb.BorderBrush = WpfTheme.BrushBorder; };
+            LostMouseCapture += delegate
+            {
+                if (!_isDragging) return;
+                _isDragging = false;
+                _rubberOffset = 0;
+                _thumbSpring.AnimateTo(1.0, 0.8, 0.32);
+                UpdateLayoutPositions();
+            };
 
             MouseDown += delegate(object sender, MouseButtonEventArgs e)
             {
@@ -865,6 +1418,8 @@ namespace VeqloQuick
                     _isDragging = true;
                     CaptureMouse();
                     Focus();
+                    // Thumb grows on pointer-down: feedback before motion.
+                    _thumbSpring.AnimateTo(1.18, 0.8, 0.28);
                     UpdateFromMouse(e.GetPosition(this).X);
                 }
             };
@@ -877,12 +1432,16 @@ namespace VeqloQuick
                 if (_isDragging)
                 {
                     _isDragging = false;
+                    _rubberOffset = 0;
+                    _thumbSpring.AnimateTo(1.0, 0.8, 0.32);
+                    UpdateLayoutPositions();
                     ReleaseMouseCapture();
                 }
             };
             MouseWheel += delegate(object sender, MouseWheelEventArgs e)
             {
-                if (!IsEnabled) return;
+                // Only when focused: hovering must not eat page scroll.
+                if (!IsEnabled || !IsKeyboardFocused) return;
                 Value = _value + (e.Delta > 0 ? 1 : -1);
                 e.Handled = true;
             };
@@ -902,6 +1461,14 @@ namespace VeqloQuick
                         Value = _value + step;
                         e.Handled = true;
                         break;
+                    case Key.PageUp:
+                        Value = _value + 10;
+                        e.Handled = true;
+                        break;
+                    case Key.PageDown:
+                        Value = _value - 10;
+                        e.Handled = true;
+                        break;
                     case Key.Home:
                         Value = _minimum;
                         e.Handled = true;
@@ -917,25 +1484,33 @@ namespace VeqloQuick
         private void UpdateFromMouse(double mouseX)
         {
             double width = ActualWidth;
-            if (width <= 22) return;
-            double usable = width - 22;
-            double rel = Math.Max(0, Math.Min(usable, mouseX - 11));
+            if (width <= 24) return;
+            double usable = width - 24;
+            double raw = mouseX - 12;
+            double rel = Math.Max(0, Math.Min(usable, raw));
+            // Rubber-band past the ends: progressive resistance, never
+            // a hard stop (skill §9). Value stays clamped; only the
+            // thumb leans into the boundary.
+            double overshoot = raw - rel;
+            _rubberOffset = overshoot == 0 ? 0
+                : (overshoot * usable * 0.55) / (usable + 0.55 * Math.Abs(overshoot)) * 0.35;
             double frac = rel / usable;
             Value = _minimum + frac * (_maximum - _minimum);
+            UpdateLayoutPositions();
         }
 
         private void UpdateLayoutPositions()
         {
             double width = ActualWidth;
-            if (width <= 22) return;
-            double usable = width - 22;
+            if (width <= 24) return;
+            double usable = width - 24;
             double frac = (_maximum > _minimum) ? (_value - _minimum) / (_maximum - _minimum) : 0;
             frac = Math.Max(0, Math.Min(1, frac));
 
-            double thumbX = frac * usable;
+            double thumbX = frac * usable + _rubberOffset;
             Canvas.SetLeft(_thumb, thumbX);
             Canvas.SetTop(_thumb, 1);
-            _trackFill.Width = thumbX + 11;
+            _trackFill.Width = thumbX + 12;
         }
     }
 
@@ -946,6 +1521,8 @@ namespace VeqloQuick
         private double _value = 0;
         private Border _track;
         private Border _indicator;
+        private SpringValue _spring;
+        private double _displayFrac;
 
         public double Minimum
         {
@@ -974,7 +1551,7 @@ namespace VeqloQuick
             {
                 Height = 6,
                 CornerRadius = new CornerRadius(3),
-                Background = WpfTheme.BrushControlFill,
+                Background = WpfTheme.BrushSegmentTrack,
                 ClipToBounds = true
             };
 
@@ -982,7 +1559,7 @@ namespace VeqloQuick
             {
                 Height = 6,
                 CornerRadius = new CornerRadius(3),
-                Background = WpfTheme.BrushAccent,
+                Background = WpfTheme.BrushAccentFill,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Width = 0
             };
@@ -990,16 +1567,66 @@ namespace VeqloQuick
             _track.Child = _indicator;
             grid.Children.Add(_track);
             Content = grid;
+            // The bar springs to each new value from where it is, so
+            // per-file progress feels continuous, not stepped.
+            _spring = new SpringValue(0, delegate(double frac)
+            {
+                _displayFrac = Math.Max(0, Math.Min(1, frac));
+                _indicator.Width = _displayFrac * Math.Max(0, ActualWidth);
+            });
             SizeChanged += delegate { UpdateIndicator(); };
         }
 
         private void UpdateIndicator()
         {
-            double width = ActualWidth;
-            if (width <= 0) return;
+            if (_spring == null) return;
             double frac = (_maximum > _minimum) ? (_value - _minimum) / (_maximum - _minimum) : 0;
             frac = Math.Max(0, Math.Min(1, frac));
-            _indicator.Width = frac * width;
+            _spring.AnimateTo(frac, 1.0, 0.45);
+        }
+    }
+
+    // Liquid glass without the cost: translucent fill, a bright
+    // specular top edge and a layered static shadow, all drawn as
+    // plain rounded rects in OnRender. No backdrop blur (WPF has
+    // none worth using: AllowsTransparency kills ClearType and
+    // acrylic burns GPU) and no DropShadowEffect (which re-renders
+    // the whole subtree to a blurred surface on every press).
+    // Brushes are the shared theme brushes, mutated in place on a
+    // Windows theme flip, so the glass follows light/dark live.
+    public class LiquidGlassBorder : Border
+    {
+        protected override void OnRender(DrawingContext dc)
+        {
+            double w = ActualWidth;
+            double h = ActualHeight;
+            if (w <= 0 || h <= 0) return;
+            double r = CornerRadius.TopLeft;
+
+            // Layered shadow: three offset rounded rects, alpha
+            // falling off. Static geometry, composited by WPF.
+            DrawRound(dc, new SolidColorBrush(Color.FromArgb(10, 0, 0, 0)),
+                new Rect(0, 10, w, h), r);
+            DrawRound(dc, new SolidColorBrush(Color.FromArgb(14, 0, 0, 0)),
+                new Rect(0, 5, w, h), r);
+            DrawRound(dc, new SolidColorBrush(Color.FromArgb(18, 0, 0, 0)),
+                new Rect(0, 2, w, h), r);
+
+            // Glass body.
+            DrawRound(dc, WpfTheme.BrushFloating, new Rect(0, 0, w, h), r);
+
+            // Edge + specular top highlight.
+            Pen edge = new Pen(WpfTheme.BrushGlassEdge, 1);
+            dc.DrawRoundedRectangle(null, edge,
+                new Rect(0.5, 0.5, w - 1, h - 1), r, r);
+            Pen spec = new Pen(WpfTheme.BrushGlassSpecular, 1);
+            double inset = Math.Min(r + 6, w / 3);
+            dc.DrawLine(spec, new Point(inset, 1), new Point(w - inset, 1));
+        }
+
+        private static void DrawRound(DrawingContext dc, Brush brush, Rect rect, double r)
+        {
+            dc.DrawRoundedRectangle(brush, null, rect, r, r);
         }
     }
 

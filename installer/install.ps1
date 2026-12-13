@@ -1,5 +1,5 @@
 # installer/install.ps1
-# Scripted installer for Veqlo Quick v1.2
+# Scripted installer for Veqlo Quick v1.3
 
 param(
     [string]$TargetDir = "$env:LOCALAPPDATA\Programs\Veqlo Quick",
@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 Write-Host "=============================================" -ForegroundColor Cyan
-Write-Host " Veqlo Quick v1.2 - Automated Installation   " -ForegroundColor Cyan
+Write-Host " Veqlo Quick v1.3 - Automated Installation   " -ForegroundColor Cyan
 Write-Host "=============================================" -ForegroundColor Cyan
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -136,7 +136,7 @@ if (-not (Test-Path $regPath)) {
     New-Item -Path $regPath -Force | Out-Null
 }
 Set-ItemProperty -Path $regPath -Name "DisplayName" -Value "Veqlo Quick"
-Set-ItemProperty -Path $regPath -Name "DisplayVersion" -Value "1.2.0"
+Set-ItemProperty -Path $regPath -Name "DisplayVersion" -Value "1.3.0"
 Set-ItemProperty -Path $regPath -Name "Publisher" -Value "Veqlo"
 Set-ItemProperty -Path $regPath -Name "InstallLocation" -Value $TargetDir
 Set-ItemProperty -Path $regPath -Name "UninstallString" -Value "`"$TargetDir\VeqloQuickSetup.exe`" --uninstall"
@@ -152,5 +152,5 @@ if ($RestartExplorer) {
     Start-Process explorer.exe
 }
 
-Write-Host "`n[SUCCESS] Veqlo Quick v1.2 installed successfully!" -ForegroundColor Green
+Write-Host "`n[SUCCESS] Veqlo Quick v1.3 installed successfully!" -ForegroundColor Green
 Write-Host "Right-click any image file in File Explorer to use Veqlo Quick." -ForegroundColor Cyan

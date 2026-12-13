@@ -59,15 +59,18 @@ namespace VeqloQuick
                 delegate(int index)
                 {
                     _selectedQuality = PresetQualities[index];
+                    // Setting the slider fires ValueChanged, which
+                    // updates the label, segmented index and estimate.
                     if (_qualitySlider != null) _qualitySlider.Value = _selectedQuality;
-                    if (_qualityLabel != null) _qualityLabel.Text = _selectedQuality + "%";
-                    RequestSizeEstimate();
+                    else RequestSizeEstimate();
                 });
-            _presetSegmented.Margin = new Thickness(0, 0, 0, 16);
+            _presetSegmented.Margin = new Thickness(0, 0, 0, 20);
             stack.Children.Add(_presetSegmented);
 
-            Border optionsCard = WpfTheme.CreateCard();
+            stack.Children.Add(WpfTheme.CreateSectionLabel("Options"));
+            Border optionsCard = WpfTheme.CreateGroup();
             StackPanel options = new StackPanel();
+            StackPanel qualityBlock = new StackPanel();
 
             Grid qualityRow = new Grid();
             qualityRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -92,7 +95,7 @@ namespace VeqloQuick
             };
             Grid.SetColumn(_qualityLabel, 1);
             qualityRow.Children.Add(_qualityLabel);
-            options.Children.Add(qualityRow);
+            qualityBlock.Children.Add(qualityRow);
 
             _qualitySlider = new ModernSliderControl
             {
@@ -110,22 +113,25 @@ namespace VeqloQuick
                     PresetIndexForQuality(_selectedQuality));
                 RequestSizeEstimate();
             };
-            options.Children.Add(_qualitySlider);
-            options.Children.Add(WpfTheme.CreateCaption(
-                "Lower quality means a smaller file. Balanced is right for most photos."));
+            qualityBlock.Children.Add(_qualitySlider);
+            TextBlock qualityCaption = WpfTheme.CreateCaption(
+                "Balanced is right for most photos.");
+            qualityCaption.Margin = new Thickness(0, 2, 0, 0);
+            qualityBlock.Children.Add(qualityCaption);
+            options.Children.Add(WpfTheme.PadRow(qualityBlock, 14));
 
             options.Children.Add(Divider());
 
             ToggleButton stripSwitch;
             Grid stripRow = WpfTheme.CreateSwitchRow(
                 "Remove camera & location data",
-                "Strips EXIF and GPS metadata. Recommended before sharing.",
+                "Worth doing before you share the photo.",
                 _stripMetadata, out stripSwitch);
             stripSwitch.Click += delegate
             {
                 _stripMetadata = stripSwitch.IsChecked == true;
             };
-            options.Children.Add(stripRow);
+            options.Children.Add(WpfTheme.PadRow(stripRow, 10));
 
             options.Children.Add(Divider());
 
@@ -141,53 +147,65 @@ namespace VeqloQuick
                 UpdateTargetControls();
                 RequestSizeEstimate();
             };
-            options.Children.Add(targetRow);
+            options.Children.Add(WpfTheme.PadRow(targetRow, 10));
 
-            Grid targetInputRow = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-            targetInputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid targetInputRow = new Grid();
             targetInputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            _targetKbBox = WpfTheme.CreateTextBox((_targetSizeBytes / 1024).ToString());
-            _targetKbBox.Width = 110;
-            _targetKbBox.TextAlignment = TextAlignment.Right;
-            AutomationProperties.SetName(_targetKbBox, "Maximum size in kilobytes");
-            _targetKbBox.TextChanged += delegate { UpdateTargetControls(); };
-            Grid.SetColumn(_targetKbBox, 0);
-            targetInputRow.Children.Add(_targetKbBox);
+            targetInputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            targetInputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             TextBlock kbLabel = new TextBlock
             {
-                Text = "KB maximum per image",
+                Text = "Maximum size",
+                FontSize = WpfTheme.FontSizeBody,
+                FontWeight = FontWeights.Medium,
+                Foreground = WpfTheme.BrushTextPrimary,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(kbLabel, 0);
+            targetInputRow.Children.Add(kbLabel);
+
+            _targetKbBox = WpfTheme.CreateTextBox((_targetSizeBytes / 1024).ToString());
+            _targetKbBox.Width = 96;
+            _targetKbBox.TextAlignment = TextAlignment.Right;
+            AutomationProperties.SetName(_targetKbBox, "Maximum size in kilobytes");
+            _targetKbBox.TextChanged += delegate
+            {
+                UpdateTargetControls();
+                if (_targetSizeMode) RequestSizeEstimate();
+            };
+            Grid.SetColumn(_targetKbBox, 1);
+            targetInputRow.Children.Add(_targetKbBox);
+
+            TextBlock kbUnit = new TextBlock
+            {
+                Text = "KB",
                 FontSize = WpfTheme.FontSizeBody,
                 Foreground = WpfTheme.BrushTextSecondary,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(10, 0, 0, 0)
+                Margin = new Thickness(8, 0, 0, 0)
             };
-            Grid.SetColumn(kbLabel, 1);
-            targetInputRow.Children.Add(kbLabel);
-            options.Children.Add(targetInputRow);
+            Grid.SetColumn(kbUnit, 2);
+            targetInputRow.Children.Add(kbUnit);
+            options.Children.Add(WpfTheme.PadRow(targetInputRow, 10));
 
             _targetError = new TextBlock
             {
                 FontSize = WpfTheme.FontSizeCaption,
                 Foreground = WpfTheme.BrushError,
-                Margin = new Thickness(2, 8, 0, 0),
+                Margin = new Thickness(16, 0, 16, 10),
                 Visibility = Visibility.Collapsed
             };
             options.Children.Add(_targetError);
 
             options.Children.Add(Divider());
-            options.Children.Add(CreateDestinationRow());
+            options.Children.Add(WpfTheme.PadRow(CreateDestinationRow(), 10));
 
             optionsCard.Child = options;
             stack.Children.Add(optionsCard);
 
-            _estimateLabel = new TextBlock
-            {
-                FontSize = WpfTheme.FontSizeCaption,
-                Foreground = WpfTheme.BrushTextSecondary,
-                Margin = new Thickness(2, 12, 0, 0)
-            };
+            _estimateLabel = WpfTheme.CreateSectionFooter("");
+            _estimateLabel.FontWeight = FontWeights.Medium;
             stack.Children.Add(_estimateLabel);
 
             UpdateTargetControls();
@@ -234,6 +252,7 @@ namespace VeqloQuick
 
             if (_targetSizeMode)
             {
+                CancelEstimate();
                 _estimateLabel.Text = string.Format(
                     "Each image will be compressed to fit under {0}, or you will be told if that is not possible.",
                     ImageEngine.FormatBytes(_targetSizeBytes));
@@ -248,7 +267,7 @@ namespace VeqloQuick
             RequestEstimate(_estimateLabel,
                 delegate
                 {
-                    return ImageEngine.EstimateEncodedSize(firstFile, format, quality, true);
+                    return ImageEngine.EstimateEncodedSize(firstFile, format, quality, true, true);
                 },
                 delegate(long size)
                 {

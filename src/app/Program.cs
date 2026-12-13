@@ -8,7 +8,7 @@ namespace VeqloQuick
 {
     public class Program : Application
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.3.0";
 
         [DllImport("kernel32.dll")]
         private static extern bool AttachConsole(int processId);
@@ -58,6 +58,8 @@ namespace VeqloQuick
             };
 
             Window mainWindow;
+            try
+            {
             switch (options.Action)
             {
                 case "compress":
@@ -72,6 +74,18 @@ namespace VeqloQuick
                 default:
                     mainWindow = new ConvertWindow(options.InputFiles);
                     break;
+            }
+
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Veqlo Quick could not open that image.\n\n" +
+                    QuickWindow.FriendlyError(ex),
+                    "Veqlo Quick",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                return 1;
             }
 
             app.Run(mainWindow);
