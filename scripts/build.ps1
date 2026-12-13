@@ -62,6 +62,7 @@ $appOut = Join-Path $packageDir "VeqloQuick.exe"
 $appSources = @(
     "src\app\AssemblyInfo.cs",
     "src\app\ImageEngine.cs",
+    "src\app\WicImageDecoder.cs",
     "src\app\Spring.cs",
     "src\app\WpfTheme.cs",
     "src\app\UserSettings.cs",
@@ -76,6 +77,7 @@ $appSources = @(
 
 & $cscPath /nologo /target:winexe /platform:x64 /optimize+ `
     /out:$appOut /win32icon:$iconPath `
+    /win32manifest:(Join-Path $projectRoot "src\app\app.manifest") `
     /r:System.dll,System.Drawing.dll,$wpfCore,$wpfFramework,$wpfBase,System.Xaml.dll `
     @appSources
 if ($LASTEXITCODE -ne 0) { throw "Failed to compile VeqloQuick.exe" }
@@ -145,6 +147,7 @@ if (-not $SkipInstaller) {
 
     & $cscPath /nologo /target:winexe /platform:x64 /optimize+ `
         /out:$setupOut /win32icon:$iconPath `
+        /win32manifest:(Join-Path $projectRoot "installer\app.manifest") `
         /r:System.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll,$wpfCore,$wpfFramework,$wpfBase,System.Xaml.dll `
         /resource:"$tempZip,VeqloQuickPayload" $setupSrc
     $setupExit = $LASTEXITCODE

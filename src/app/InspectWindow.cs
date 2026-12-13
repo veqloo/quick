@@ -41,6 +41,7 @@ namespace VeqloQuick
         private Button _btnStrip;
         private Button _btnCopySpecs;
         private Button _btnCopyImage;
+        private Button _btnCopyFile;
         private Button _btnClose;
 
         public InspectWindow(List<string> files)
@@ -67,12 +68,16 @@ namespace VeqloQuick
                 if (IsBusy) return;
                 string[] dropped = e.Data.GetData(DataFormats.FileDrop) as string[];
                 if (dropped == null || dropped.Length == 0) return;
-                List<string> list = new List<string>();
-                foreach (string path in dropped)
+                List<string> list = QuickWindow.ExpandDroppedPaths(dropped);
+                if (list.Count == 0)
                 {
-                    if (File.Exists(path) && !list.Contains(path)) list.Add(path);
+                    MessageBox.Show(this,
+                        "No images in there. Veqlo Quick works with JPG, PNG, WebP, " +
+                        "GIF, BMP, TIFF, ICO, and HEIC or AVIF when Windows has the codec. " +
+                        "Folders contribute the images directly inside them.",
+                        "Veqlo Quick", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
                 }
-                if (list.Count == 0) return;
                 _inputFiles = list;
                 _currentIndex = 0;
                 LoadCurrentFile();
@@ -237,6 +242,8 @@ namespace VeqloQuick
             _statusLabel.FontWeight = FontWeights.Medium;
             _statusLabel.Foreground = WpfTheme.BrushSuccess;
             _statusLabel.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetLiveSetting(_statusLabel,
+                AutomationLiveSetting.Polite);
             _contentStack.Children.Add(_statusLabel);
 
             // Actions as a grouped list (Settings style), then a floating
@@ -262,10 +269,19 @@ namespace VeqloQuick
             actionRows.Children.Add(WpfTheme.CreateHairline());
 
             _btnCopyImage = new Button { Content = "Copy image", Style = WpfTheme.ListRowButtonStyle };
+            _btnCopyImage.ToolTip = "Copy the picture itself, full size, ready to paste";
             Motion.AttachPressFeedback(_btnCopyImage, 0.99);
             AutomationProperties.SetName(_btnCopyImage, "Copy image");
             _btnCopyImage.Click += delegate { ExecuteCopyImage(); };
             actionRows.Children.Add(_btnCopyImage);
+            actionRows.Children.Add(WpfTheme.CreateHairline());
+
+            _btnCopyFile = new Button { Content = "Copy file", Style = WpfTheme.ListRowButtonStyle };
+            _btnCopyFile.ToolTip = "Copy the file itself, to paste into a folder or chat";
+            Motion.AttachPressFeedback(_btnCopyFile, 0.99);
+            AutomationProperties.SetName(_btnCopyFile, "Copy file");
+            _btnCopyFile.Click += delegate { ExecuteCopyFile(); };
+            actionRows.Children.Add(_btnCopyFile);
 
             actionsGroup.Child = actionRows;
             actionsSection.Children.Add(actionsGroup);
@@ -278,17 +294,44 @@ namespace VeqloQuick
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+            // Quiet brand corner: who made this, the promise, and
+            // the one place a link is natural.
+            StackPanel brandStack = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
             TextBlock footerNote = new TextBlock
             {
-                Text = "Veqlo Quick",
+                Text = "Veqlo · simple software is a right · ",
                 FontSize = WpfTheme.FontSizeCaption,
-                FontWeight = FontWeights.Medium,
                 Foreground = WpfTheme.BrushTextSecondary,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 0)
+                VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(footerNote, 0);
-            footer.Children.Add(footerNote);
+            brandStack.Children.Add(footerNote);
+            Button brandLink = WpfTheme.CreateGhostButton("veqlo.me");
+            brandLink.MinWidth = 0;
+            brandLink.Height = 32;
+            brandLink.Padding = new Thickness(4, 0, 4, 0);
+            brandLink.FontSize = WpfTheme.FontSizeCaption;
+            brandLink.ToolTip = "Open veqlo.me in your browser";
+            AutomationProperties.SetName(brandLink, "Open veqlo.me in your browser");
+            brandLink.Click += delegate
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(
+                        new System.Diagnostics.ProcessStartInfo("https://veqlo.me")
+                        { UseShellExecute = true });
+                }
+                catch
+                {
+                    ShowStatus("Could not open the browser. The address is veqlo.me.", true);
+                }
+            };
+            brandStack.Children.Add(brandLink);
+            Grid.SetColumn(brandStack, 0);
+            footer.Children.Add(brandStack);
 
             _btnClose = WpfTheme.CreatePrimaryButton("Close");
             _btnClose.IsDefault = true;
@@ -380,6 +423,15 @@ namespace VeqloQuick
             _btnStrip.IsEnabled = enabled;
             _btnCopySpecs.IsEnabled = enabled;
             _btnCopyImage.IsEnabled = enabled;
+            if (_btnCopyFile != null) _btnCopyFile.IsEnabled = enabled;
+            if (!_isCleaning)
+            {
+                _btnStrip.Content = _inputFiles.Count > 1
+                    ? "Remove photo data from all " + _inputFiles.Count
+                    : "Remove photo data";
+                AutomationProperties.SetName(_btnStrip,
+                    (string)_btnStrip.Content);
+            }
         }
 
         private void LoadThumbnailAsync(string file)
@@ -438,6 +490,22 @@ namespace VeqloQuick
                 string.Format("{0} × {1} DPI", _currentMeta.DpiX, _currentMeta.DpiY)));
             techRows.Add(new SpecRow("Transparency",
                 _currentMeta.HasAlpha ? "Yes" : "No"));
+            if (_currentMeta.IsAnimated)
+                techRows.Add(new SpecRow("Animation",
+                    _currentMeta.FrameCount > 1
+                        ? _currentMeta.FrameCount + " frames"
+                        : "Animated"));
+            if (_currentMeta.PageCount > 1)
+                techRows.Add(new SpecRow("Pages",
+                    _currentMeta.PageCount + " pages"));
+            if (!string.IsNullOrEmpty(_currentMeta.IconSizes))
+                techRows.Add(new SpecRow("Icon sizes",
+                    _currentMeta.IconSizes + " px"));
+            if (_currentMeta.HasColorProfile)
+                techRows.Add(new SpecRow("Colour profile",
+                    "Embedded — copies are saved as standard sRGB"));
+            if (!string.IsNullOrEmpty(_currentMeta.Note))
+                techRows.Add(new SpecRow("Good to know", _currentMeta.Note));
             if (!string.IsNullOrEmpty(_currentMeta.Orientation))
                 techRows.Add(new SpecRow("Orientation", _currentMeta.Orientation));
             if (!string.IsNullOrEmpty(_currentMeta.ModifiedDate))
@@ -614,13 +682,18 @@ namespace VeqloQuick
         {
             if (_currentMeta == null || IsBusy) return;
             string file = _currentMeta.FilePath;
+            int width = _currentMeta.Width;
+            int height = _currentMeta.Height;
             _isCopying = true;
             UpdateActionButtons();
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    byte[] png = ImageEngine.GetThumbnailPngBytes(file, 4096);
+                    // Full size, never silently shrunk. Both the PNG
+                    // form (keeps transparency, most modern apps) and
+                    // the classic bitmap form go on the clipboard.
+                    byte[] png = ImageEngine.GetPngBytes(file);
                     Dispatcher.BeginInvoke((Action)delegate
                     {
                         try
@@ -630,8 +703,14 @@ namespace VeqloQuick
                             image.CacheOption = BitmapCacheOption.OnLoad;
                             image.StreamSource = new MemoryStream(png);
                             image.EndInit();
-                            Clipboard.SetImage(image);
-                            ShowStatus("Image copied. Paste it anywhere.", false);
+
+                            DataObject data = new DataObject();
+                            data.SetData("PNG", new MemoryStream(png));
+                            data.SetImage(image);
+                            Clipboard.SetDataObject(data, true);
+                            ShowStatus(string.Format(
+                                "Image copied at full size ({0} × {1}). Paste it anywhere.",
+                                width, height), false);
                         }
                         catch (Exception ex)
                         {
@@ -655,40 +734,76 @@ namespace VeqloQuick
             });
         }
 
+        private void ExecuteCopyFile()
+        {
+            if (_currentMeta == null || IsBusy) return;
+            try
+            {
+                System.Collections.Specialized.StringCollection files =
+                    new System.Collections.Specialized.StringCollection();
+                files.Add(_currentMeta.FilePath);
+                Clipboard.SetFileDropList(files);
+                ShowStatus("File copied. Paste it into a folder or a chat.", false);
+            }
+            catch (Exception ex)
+            {
+                ShowStatus("Could not copy the file: " +
+                    QuickWindow.FriendlyError(ex), true);
+            }
+        }
+
         private void ExecuteStripMetadata()
         {
             if (_currentMeta == null || _isCleaning) return;
-            string file = _currentMeta.FilePath;
+            // One image: clean it. Several selected: clean them all,
+            // and report honestly which ones worked.
+            List<string> files = new List<string>(_inputFiles);
             _isCleaning = true;
             _btnStrip.Content = "Cleaning…";
             UpdateActionButtons();
 
             ThreadPool.QueueUserWorkItem(delegate
             {
-                try
+                int cleaned = 0;
+                List<string> failures = new List<string>();
+                string lastCleanPath = null;
+                foreach (string file in files)
                 {
-                    string cleanPath = ImageEngine.StripMetadata(file);
-                    Dispatcher.BeginInvoke((Action)delegate
+                    try
                     {
-                        _isCleaning = false;
-                        _btnStrip.Content = "Remove photo data";
-                        UpdateActionButtons();
-                        ShowStatus("Privacy clean complete: saved as '" +
-                            Path.GetFileName(cleanPath) +
-                            "' next to the original. Camera and location data removed.", false);
-                    });
+                        lastCleanPath = ImageEngine.StripMetadata(file);
+                        cleaned++;
+                    }
+                    catch (Exception ex)
+                    {
+                        failures.Add(Path.GetFileName(file) + " — " +
+                                     QuickWindow.FriendlyError(ex));
+                    }
                 }
-                catch (Exception ex)
+
+                Dispatcher.BeginInvoke((Action)delegate
                 {
-                    Dispatcher.BeginInvoke((Action)delegate
+                    _isCleaning = false;
+                    UpdateActionButtons();
+                    if (files.Count == 1 && cleaned == 1)
                     {
-                        _isCleaning = false;
-                        _btnStrip.Content = "Remove photo data";
-                        UpdateActionButtons();
-                        ShowStatus("Could not clean metadata: " +
-                            QuickWindow.FriendlyError(ex), true);
-                    });
-                }
+                        ShowStatus("Saved as '" + Path.GetFileName(lastCleanPath) +
+                            "' next to the original. Camera and location data removed. " +
+                            "The original was not changed.", false);
+                    }
+                    else if (failures.Count == 0)
+                    {
+                        ShowStatus(cleaned + " clean copies saved next to the " +
+                            "originals, without camera or location data. " +
+                            "Originals were not changed.", false);
+                    }
+                    else
+                    {
+                        ShowStatus(cleaned + " cleaned, " + failures.Count +
+                            " could not be cleaned: " +
+                            string.Join(" ", failures.ToArray()), true);
+                    }
+                });
             });
         }
     }

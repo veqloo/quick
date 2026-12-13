@@ -105,6 +105,8 @@ namespace VeqloQuickSetup
         public const int DWMWCP_ROUND = 2;
 
         public static bool IsDarkMode = true;
+        public static bool IsHighContrast = false;
+        public static SolidColorBrush BrushOnAccent;
 
         public static Color ColorBackground;
         public static Color ColorSurface;
@@ -182,6 +184,7 @@ namespace VeqloQuickSetup
             BrushAccentFill = new SolidColorBrush();
             BrushGlassEdge = new SolidColorBrush();
             BrushGlassSpecular = new SolidColorBrush();
+            BrushOnAccent = new SolidColorBrush(Colors.White);
 
             FontDisplay = new FontFamily("Segoe UI Variable Display, Segoe UI");
             FontText = new FontFamily("Segoe UI Variable Text, Segoe UI");
@@ -212,7 +215,32 @@ namespace VeqloQuickSetup
             }
             catch { }
 
-            if (IsDarkMode)
+            try { IsHighContrast = SystemParameters.HighContrast; }
+            catch { IsHighContrast = false; }
+
+            if (IsHighContrast)
+            {
+                // The person's own Windows palette, respected fully:
+                // system colours, solid surfaces, no glass.
+                ColorBackground = SystemColors.WindowColor;
+                ColorSurface = SystemColors.WindowColor;
+                ColorSurfaceHover = SystemColors.ControlColor;
+                ColorSurfaceSelected = SystemColors.ControlColor;
+                ColorBorder = SystemColors.WindowTextColor;
+                ColorBorderHover = SystemColors.WindowTextColor;
+                ColorBorderSelected = SystemColors.HighlightColor;
+                ColorTextPrimary = SystemColors.WindowTextColor;
+                ColorTextSecondary = SystemColors.WindowTextColor;
+                ColorTextMuted = SystemColors.GrayTextColor;
+                ColorAccent = SystemColors.HighlightColor;
+                ColorAccentHover = SystemColors.HighlightColor;
+                ColorAccentPressed = SystemColors.HighlightColor;
+                ColorAccentMuted = SystemColors.ControlColor;
+                ColorSuccess = SystemColors.WindowTextColor;
+                ColorError = SystemColors.WindowTextColor;
+                ColorErrorHover = SystemColors.WindowTextColor;
+            }
+            else if (IsDarkMode)
             {
                 ColorBackground = Color.FromRgb(0, 0, 0);
                 ColorSurface = Color.FromRgb(28, 28, 30);
@@ -270,18 +298,52 @@ namespace VeqloQuickSetup
             BrushSuccess.Color = ColorSuccess;
             BrushError.Color = ColorError;
             BrushErrorHover.Color = ColorErrorHover;
+            if (IsHighContrast)
+            {
+                BrushSeparator.Color = SystemColors.WindowTextColor;
+                BrushFill.Color = SystemColors.ControlColor;
+                BrushFloating.Color = SystemColors.WindowColor;
+                BrushAccentFill.Color = ColorAccent;
+                BrushGlassEdge.Color = Colors.Transparent;
+                BrushGlassSpecular.Color = Colors.Transparent;
+                BrushOnAccent.Color = SystemColors.HighlightTextColor;
+                return;
+            }
+
+            BrushOnAccent.Color = Colors.White;
             BrushSeparator.Color = IsDarkMode
                 ? Color.FromArgb(41, 84, 84, 88) : Color.FromArgb(31, 60, 60, 67);
             BrushFill.Color = IsDarkMode
                 ? Color.FromArgb(61, 118, 118, 128) : Color.FromArgb(31, 118, 118, 128);
             // Liquid glass fill: translucent, specular edge on top.
-            BrushFloating.Color = IsDarkMode
-                ? Color.FromArgb(205, 36, 36, 38) : Color.FromArgb(198, 250, 250, 252);
+            // Solid instead when Windows transparency effects are off.
+            bool transparency = true;
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("EnableTransparency");
+                        if (val is int) transparency = ((int)val != 0);
+                    }
+                }
+            }
+            catch { }
+            BrushFloating.Color = !transparency
+                ? (IsDarkMode ? Color.FromRgb(36, 36, 38) : Color.FromRgb(250, 250, 252))
+                : IsDarkMode
+                    ? Color.FromArgb(205, 36, 36, 38) : Color.FromArgb(198, 250, 250, 252);
             BrushAccentFill.Color = ColorAccent;
-            BrushGlassEdge.Color = IsDarkMode
-                ? Color.FromArgb(46, 255, 255, 255) : Color.FromArgb(140, 255, 255, 255);
-            BrushGlassSpecular.Color = IsDarkMode
-                ? Color.FromArgb(64, 255, 255, 255) : Color.FromArgb(235, 255, 255, 255);
+            BrushGlassEdge.Color = !transparency
+                ? Colors.Transparent
+                : IsDarkMode
+                    ? Color.FromArgb(46, 255, 255, 255) : Color.FromArgb(140, 255, 255, 255);
+            BrushGlassSpecular.Color = !transparency
+                ? Colors.Transparent
+                : IsDarkMode
+                    ? Color.FromArgb(64, 255, 255, 255) : Color.FromArgb(235, 255, 255, 255);
         }
 
         private static Style BuildPrimaryButtonStyle()
@@ -305,7 +367,7 @@ namespace VeqloQuickSetup
             FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
             content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            content.SetValue(TextElement.ForegroundProperty, Brushes.White);
+            content.SetValue(TextElement.ForegroundProperty, BrushOnAccent);
             border.AppendChild(content);
             template.VisualTree = border;
 
@@ -386,7 +448,7 @@ namespace VeqloQuickSetup
             FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
             content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            content.SetValue(TextElement.ForegroundProperty, Brushes.White);
+            content.SetValue(TextElement.ForegroundProperty, BrushOnAccent);
             border.AppendChild(content);
             template.VisualTree = border;
 
@@ -800,7 +862,7 @@ namespace VeqloQuickSetup
             {
                 Text = isUninstall
                     ? "Remove the Explorer menu and the app files."
-                    : "Right-click an image to convert, compress or resize it.",
+                    : "Right-click an image to convert, compress, resize or inspect it.",
                 FontSize = 15,
                 Foreground = SetupTheme.BrushTextSecondary,
                 TextWrapping = TextWrapping.Wrap,
@@ -827,17 +889,41 @@ namespace VeqloQuickSetup
             footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            TextBlock footerNote = new TextBlock
+            StackPanel brandStack = new StackPanel
             {
-                Text = "veqlo.me",
-                FontSize = 12,
-                FontWeight = FontWeights.Medium,
-                Foreground = SetupTheme.BrushTextSecondary,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 0)
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(footerNote, 0);
-            footerGrid.Children.Add(footerNote);
+            brandStack.Children.Add(new TextBlock
+            {
+                Text = "Veqlo · ",
+                FontSize = 12,
+                Foreground = SetupTheme.BrushTextSecondary,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            Button brandLink = SetupTheme.CreateSecondaryButton("veqlo.me");
+            brandLink.FontSize = 12;
+            brandLink.FontWeight = FontWeights.Medium;
+            brandLink.Foreground = SetupTheme.BrushAccent;
+            brandLink.MinWidth = 0;
+            brandLink.Height = 32;
+            brandLink.Padding = new Thickness(8, 0, 8, 0);
+            brandLink.ToolTip = "Open veqlo.me in your browser";
+            brandLink.VerticalAlignment = VerticalAlignment.Center;
+            System.Windows.Automation.AutomationProperties.SetName(
+                brandLink, "Open veqlo.me in your browser");
+            brandLink.Click += delegate
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("https://veqlo.me")
+                    { UseShellExecute = true });
+                }
+                catch { }
+            };
+            brandStack.Children.Add(brandLink);
+            Grid.SetColumn(brandStack, 0);
+            footerGrid.Children.Add(brandStack);
 
             StackPanel footerRow = new StackPanel
             {
@@ -870,8 +956,9 @@ namespace VeqloQuickSetup
 
             TextBlock intro = new TextBlock
             {
-                Text = "Veqlo Quick adds a small menu to File Explorer. No account, no cloud, " +
-                       "no background process — your images never leave this computer.",
+                Text = "Veqlo Quick adds a small menu to File Explorer. No account, no ads, " +
+                       "no tracking, no background process — your images never leave this " +
+                       "computer. Simple software is a right.",
                 FontSize = 15,
                 Foreground = SetupTheme.BrushTextSecondary,
                 TextWrapping = TextWrapping.Wrap,
@@ -1541,7 +1628,12 @@ namespace VeqloQuickSetup
                     // registering every extension too duplicates the entry.
                     @"Software\Classes\SystemFileAssociations\image\shell\VeqloQuick",
                     @"Software\Classes\SystemFileAssociations\.webp\shell\VeqloQuick",
-                    @"Software\Classes\SystemFileAssociations\.ico\shell\VeqloQuick"
+                    @"Software\Classes\SystemFileAssociations\.ico\shell\VeqloQuick",
+                    @"Software\Classes\SystemFileAssociations\.gif\shell\VeqloQuick",
+                    @"Software\Classes\SystemFileAssociations\.jfif\shell\VeqloQuick",
+                    @"Software\Classes\SystemFileAssociations\.heic\shell\VeqloQuick",
+                    @"Software\Classes\SystemFileAssociations\.heif\shell\VeqloQuick",
+                    @"Software\Classes\SystemFileAssociations\.avif\shell\VeqloQuick"
                 };
 
                 foreach (string assoc in assocs)
@@ -1612,7 +1704,12 @@ namespace VeqloQuickSetup
                     @"Software\Classes\SystemFileAssociations\.bmp\shell",
                     @"Software\Classes\SystemFileAssociations\.tif\shell",
                     @"Software\Classes\SystemFileAssociations\.tiff\shell",
-                    @"Software\Classes\SystemFileAssociations\.ico\shell"
+                    @"Software\Classes\SystemFileAssociations\.ico\shell",
+                    @"Software\Classes\SystemFileAssociations\.gif\shell",
+                    @"Software\Classes\SystemFileAssociations\.jfif\shell",
+                    @"Software\Classes\SystemFileAssociations\.heic\shell",
+                    @"Software\Classes\SystemFileAssociations\.heif\shell",
+                    @"Software\Classes\SystemFileAssociations\.avif\shell"
                 };
 
                 foreach (string assoc in assocs)

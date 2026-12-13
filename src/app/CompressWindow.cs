@@ -25,6 +25,10 @@ namespace VeqloQuick
         private long _batchCompressedTotal;
 
         private Border _presetSegmented;
+        private TextBlock _presetCaption;
+        private ToggleButton _stripSwitch;
+        private bool _forWeb;
+        private bool _applyingPreset;
         private ModernSliderControl _qualitySlider;
         private TextBlock _qualityLabel;
         private ToggleButton _targetSwitch;
@@ -54,18 +58,40 @@ namespace VeqloQuick
             stack.Children.Add(WpfTheme.CreateSectionLabel("How small?"));
 
             _presetSegmented = WpfTheme.CreateSegmentedControl(
-                new string[] { "Light", "Balanced", "Maximum" },
-                PresetIndexForQuality(_selectedQuality),
+                new string[] { "Light", "Balanced", "Maximum", "For web" },
+                _forWeb ? 3 : PresetIndexForQuality(_selectedQuality),
                 delegate(int index)
                 {
-                    _selectedQuality = PresetQualities[index];
+                    _applyingPreset = true;
+                    if (index == 3)
+                    {
+                        // "For web" is not magic: quality 82 and
+                        // camera/location data removed, both visible
+                        // in the options below and changeable.
+                        _forWeb = true;
+                        _selectedQuality = 82;
+                        _stripMetadata = true;
+                        if (_stripSwitch != null) _stripSwitch.IsChecked = true;
+                    }
+                    else
+                    {
+                        _forWeb = false;
+                        _selectedQuality = PresetQualities[index];
+                    }
                     // Setting the slider fires ValueChanged, which
                     // updates the label, segmented index and estimate.
                     if (_qualitySlider != null) _qualitySlider.Value = _selectedQuality;
                     else RequestSizeEstimate();
+                    _applyingPreset = false;
+                    UpdatePresetCaption();
                 });
-            _presetSegmented.Margin = new Thickness(0, 0, 0, 20);
+            _presetSegmented.Margin = new Thickness(0, 0, 0, 8);
             stack.Children.Add(_presetSegmented);
+
+            _presetCaption = WpfTheme.CreateSectionFooter("");
+            _presetCaption.Margin = new Thickness(16, 0, 16, 20);
+            stack.Children.Add(_presetCaption);
+            UpdatePresetCaption();
 
             stack.Children.Add(WpfTheme.CreateSectionLabel("Options"));
             Border optionsCard = WpfTheme.CreateGroup();
@@ -109,8 +135,10 @@ namespace VeqloQuick
             {
                 _selectedQuality = (int)Math.Round(value);
                 _qualityLabel.Text = _selectedQuality + "%";
+                if (!_applyingPreset) _forWeb = false;
                 WpfTheme.SetSegmentedIndex(_presetSegmented,
-                    PresetIndexForQuality(_selectedQuality));
+                    _forWeb ? 3 : PresetIndexForQuality(_selectedQuality));
+                UpdatePresetCaption();
                 RequestSizeEstimate();
             };
             qualityBlock.Children.Add(_qualitySlider);
@@ -127,9 +155,17 @@ namespace VeqloQuick
                 "Remove camera & location data",
                 "Worth doing before you share the photo.",
                 _stripMetadata, out stripSwitch);
+            _stripSwitch = stripSwitch;
             stripSwitch.Click += delegate
             {
                 _stripMetadata = stripSwitch.IsChecked == true;
+                if (!_stripMetadata && _forWeb)
+                {
+                    _forWeb = false;
+                    WpfTheme.SetSegmentedIndex(_presetSegmented,
+                        PresetIndexForQuality(_selectedQuality));
+                    UpdatePresetCaption();
+                }
             };
             options.Children.Add(WpfTheme.PadRow(stripRow, 10));
 
@@ -210,6 +246,16 @@ namespace VeqloQuick
 
             UpdateTargetControls();
             RequestSizeEstimate();
+        }
+
+        private void UpdatePresetCaption()
+        {
+            if (_presetCaption == null) return;
+            _presetCaption.Text = _forWeb
+                ? "For web: quality 82 and camera & location data removed. " +
+                  "Good for sharing; change anything below and it becomes your own mix."
+                : "Balanced is right for most photos. For web also removes " +
+                  "camera & location data.";
         }
 
         private static int PresetIndexForQuality(int quality)
@@ -298,6 +344,22 @@ namespace VeqloQuick
             if (PrimaryInfo != null && PrimaryInfo.Format == ImageFormatType.Ico)
             {
                 error = "ICO files cannot be compressed further. Convert to PNG or WebP instead.";
+                return false;
+            }
+            if (PrimaryInfo != null &&
+                ImageEngine.NeedsWindowsCodec(PrimaryInfo.Format))
+            {
+                error = ImageEngine.GetFormatDisplayName(PrimaryInfo.Format) +
+                        " is already very compact, and Veqlo Quick cannot save it. " +
+                        "Convert it to JPG or WebP instead.";
+                return false;
+            }
+            if (_targetSizeMode && PrimaryInfo != null &&
+                PrimaryInfo.Format == ImageFormatType.Gif)
+            {
+                error = "A GIF has no quality dial, so an exact size limit " +
+                        "cannot be promised. Turn the size limit off, or " +
+                        "convert it to WebP first.";
                 return false;
             }
             return true;

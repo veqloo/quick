@@ -193,7 +193,7 @@ const CommandDefinition kCommands[] =
     { &CLSID_VeqloQuickCommand, L"Veqlo Quick",
       L"Convert, compress, resize and inspect images", L"" },
     { &CLSID_VeqloQuickConvertCommand, L"Convert",
-      L"Convert to JPG, PNG, WebP, BMP, TIFF or ICO", L"convert" },
+      L"Convert to JPG, PNG, WebP, GIF, BMP, TIFF or ICO", L"convert" },
     { &CLSID_VeqloQuickCompressCommand, L"Compress",
       L"Make the file smaller without changing dimensions", L"compress" },
     { &CLSID_VeqloQuickResizeCommand, L"Resize",

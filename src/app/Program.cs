@@ -17,6 +17,7 @@ namespace VeqloQuick
         [STAThread]
         public static int Main(string[] args)
         {
+            WicImageDecoder.Install();
             Options options = Options.Parse(args);
 
             if (options.ShowVersion)
@@ -35,9 +36,12 @@ namespace VeqloQuick
             {
                 MessageBox.Show(
                     "Veqlo Quick lives in the File Explorer right-click menu.\n\n" +
-                    "Right-click any image (JPG, PNG, WebP, BMP, TIFF, ICO) and choose " +
+                    "Right-click any image (JPG, PNG, WebP, GIF, BMP, TIFF, ICO, " +
+                    "and HEIC or AVIF when Windows has the codec) and choose " +
                     "Veqlo Quick, then Convert, Compress, Resize or Inspect details.\n\n" +
-                    "Everything happens on this computer. Nothing is uploaded.",
+                    "Everything happens on this computer. No account, no uploads, " +
+                    "no tracking. Simple software is a right.\n\n" +
+                    "— Veqlo, veqlo.me",
                     "Veqlo Quick",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -138,9 +142,14 @@ namespace VeqloQuick
                     ImageFormatType target;
                     if (!TryParseFormat(options.ToFormat, out target))
                         throw new ArgumentException(
-                            "Use --to with one of: jpg, png, webp, bmp, tiff, ico.");
+                            "Use --to with one of: jpg, png, webp, gif, bmp, tiff, ico. " +
+                            "HEIC and AVIF can be opened but not saved.");
                     return ImageEngine.Convert(file, target, options.Quality,
                         !options.FlattenAlpha, options.OutputDir);
+                }
+                case "strip":
+                {
+                    return ImageEngine.StripMetadata(file, options.OutputDir);
                 }
                 case "compress":
                 {
@@ -174,11 +183,13 @@ namespace VeqloQuick
                 {
                     ImageMetadata meta = ImageEngine.GetMetadata(file);
                     Console.WriteLine(string.Format(
-                        "{0}: {1}, {2}x{3}, {4}{5}",
+                        "{0}: {1}, {2}x{3}, {4}{5}{6}",
                         meta.FileName, meta.FormatName, meta.Width, meta.Height,
                         ImageEngine.FormatBytes(meta.FileSizeBytes),
                         string.IsNullOrEmpty(meta.GpsCoordinates)
-                            ? "" : ", GPS " + meta.GpsCoordinates));
+                            ? "" : ", GPS " + meta.GpsCoordinates,
+                        string.IsNullOrEmpty(meta.Note)
+                            ? "" : ". " + meta.Note));
                     return null;
                 }
                 default:
@@ -200,6 +211,7 @@ namespace VeqloQuick
                 case "tif":
                 case "tiff": format = ImageFormatType.Tiff; return true;
                 case "ico": format = ImageFormatType.Ico; return true;
+                case "gif": format = ImageFormatType.Gif; return true;
                 default: return false;
             }
         }
@@ -247,10 +259,12 @@ namespace VeqloQuick
 
                     if (!actionSeen && (lower == "convert" || lower == "compress" ||
                         lower == "resize" || lower == "inspect" ||
+                        lower == "strip" || lower == "clean" ||
                         lower == "details" || lower == "info"))
                     {
                         options.Action = (lower == "details" || lower == "info")
-                            ? "inspect" : lower;
+                            ? "inspect"
+                            : (lower == "clean" ? "strip" : lower);
                         actionSeen = true;
                     }
                     else if (lower == "--input" && i + 1 < args.Length)

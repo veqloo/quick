@@ -74,6 +74,21 @@
             <desktop5:ItemType Type=".ico">
               <desktop5:Verb Id="VeqloQuick" Clsid="65863AF6-B22D-4C52-BB0F-610D11268E04" />
             </desktop5:ItemType>
+            <desktop5:ItemType Type=".gif">
+              <desktop5:Verb Id="VeqloQuick" Clsid="65863AF6-B22D-4C52-BB0F-610D11268E04" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".jfif">
+              <desktop5:Verb Id="VeqloQuick" Clsid="65863AF6-B22D-4C52-BB0F-610D11268E04" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".heic">
+              <desktop5:Verb Id="VeqloQuick" Clsid="65863AF6-B22D-4C52-BB0F-610D11268E04" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".heif">
+              <desktop5:Verb Id="VeqloQuick" Clsid="65863AF6-B22D-4C52-BB0F-610D11268E04" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type=".avif">
+              <desktop5:Verb Id="VeqloQuick" Clsid="65863AF6-B22D-4C52-BB0F-610D11268E04" />
+            </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>
 

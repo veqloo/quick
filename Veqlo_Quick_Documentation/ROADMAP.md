@@ -83,7 +83,7 @@ This roadmap is deliberately incremental. The priority is a reliable, polished f
 ## Phase 6 — v1.1 Complete Implementation & Redesign
 **Goal:** Deliver the full shell utility with genuine multi-format conversion, compression, resizing, and modern Fluent WPF UI.
 
-- [x] **Full Format Matrix**: Genuine conversion across JPG, PNG, WebP, BMP, TIFF, and ICO with magic byte verification.
+- [x] **Full Format Matrix**: Genuine conversion across JPG, PNG, WebP, GIF, BMP, TIFF, and ICO with magic byte verification.
 - [x] **Alpha Matte Preservation**: Preserve transparency in PNG/WebP/TIFF/ICO and composite with clean white matte for JPEG/BMP to eliminate black halos.
 - [x] **Genuine Compression**: Strict size reduction verification (`compSize < origSize`) with quality presets and slider.
 - [x] **Proportional Resizing**: High-quality bicubic resampling with aspect ratio lock toggle and dimension presets (25% to 200%).
