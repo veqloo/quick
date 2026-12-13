@@ -25,13 +25,13 @@ All four actions are fully implemented and functional. There are zero placeholde
 
 The menu integrates into the modern Windows 11 context menu via a Sparse Package COM server (`IExplorerCommand`), without requiring the user to select "Show more options". A cascading submenu registry registration is also provided for Windows 10 and classic Explorer fallback.
 
-## 3. Implemented Mini Action Dialogs (Apple-inspired UI, v1.2)
+## 3. Implemented Mini Action Dialogs (native-sheet UI, v1.3)
 
-All dialogs are built with WPF, DWM immersive dark mode and rounded corners, and Lucide vector icons. Since v1.2 the visual system is an original Apple-inspired design centralized in `src/app/WpfTheme.cs`: quiet neutrals, one blue accent (#0071E3 / #2997FF in dark), pill buttons, soft 16px cards, segmented controls, switches, thumbnails, live light/dark following Windows, and visible keyboard focus. No Apple assets are used.
+All dialogs are built with WPF, DWM immersive dark mode and rounded corners, and Lucide vector icons. Since v1.3 the visual system is a calm native sheet centralized in `src/app/WpfTheme.cs`: grouped inset lists on a grouped background, hairline separators, uppercase section headers, one Veqlo violet accent (#6C4EFF), a floating capsule action bar, segmented controls, iOS-metric switches, thumbnails, live light/dark following Windows, and visible keyboard focus. No Apple assets are used. Research and rationale: `docs/design-references.md`.
 
 ### A. Convert Window
 - Compact file summary strip showing filename, detected format badge, pixel dimensions, and size.
-- Grid of 6 format cards: **PNG**, **JPG**, **WebP**, **BMP**, **TIFF**, **ICO** with clean hover states and selection rings.
+- One segmented control with all 6 formats: **PNG**, **JPEG**, **WebP**, **BMP**, **TIFF**, **ICO**, plus a footer explaining the chosen format.
 - Quality fidelity slider for lossy formats (JPEG/WebP) with live percentage readout.
 - Alpha transparency preservation checkbox.
 - Destination directory selector ("Same directory as source" or custom browse).
@@ -219,17 +219,20 @@ The final UI should be original Veqlo product design, not a clone of the Veqlo w
 
 ---
 
-## 9. Implemented Visual System (v1.2)
+## 9. Implemented Visual System (v1.3)
 
 - **Tokens** live in `WpfTheme.cs` (colors, radii, type scale) and every
   window/control consumes them; brushes mutate in place so a Windows
   light/dark flip updates open windows live.
-- **Palette**: light `#F5F5F7` background, white cards, `#1D1D1F` text,
-  `#6E6E73` secondary, accent `#0071E3`; dark `#1C1C1E` background,
-  `#2C2C2E` cards, `#F5F5F7` text, accent `#2997FF`.
-- **Controls**: pill primary/secondary/ghost/danger buttons with focus
-  rings, selectable cards (real ToggleButtons), segmented controls,
-  iOS-style switches, keyboard-operable slider, soft-shadow cards.
+- **Palette**: grouped background `#F2F2F7` with white groups (light)
+  and black with `#1C1C1E` groups (dark); one Veqlo violet accent
+  `#6C4EFF` (`#8B73FF` for dark-mode text/icons). Full token table in
+  `docs/design-references.md`.
+- **Controls**: capsule primary button in a floating action bar, quiet
+  filled secondary, ghost text actions, segmented controls, iOS-metric
+  switches (51×31), circular checkboxes, keyboard-operable slider,
+  grouped list rows with hairlines. Content surfaces are flat; only
+  the floating bar casts a shadow.
 - **States**: options, real per-file progress with cancellation,
   completed (including partial success with per-file errors), and error
   with a way back. No fake progress anywhere.

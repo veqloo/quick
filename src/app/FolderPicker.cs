@@ -67,6 +67,11 @@ namespace VeqloQuick
         private const uint FOS_PATHMUSTEXIST = 0x00000800;
         private const uint SIGDN_FILESYSPATH = 0x80058000;
 
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+        private static extern void SHCreateItemFromParsingName(
+            string pszPath, IntPtr pbc, ref Guid riid,
+            [MarshalAs(UnmanagedType.Interface)] out IShellItem ppv);
+
         public static string PickFolder(Window owner, string title, string initialFolder)
         {
             IFileOpenDialog dialog = null;
@@ -76,6 +81,23 @@ namespace VeqloQuick
                 dialog = (IFileOpenDialog)new FileOpenDialogClass();
                 dialog.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
                 if (!string.IsNullOrEmpty(title)) dialog.SetTitle(title);
+                if (!string.IsNullOrEmpty(initialFolder) &&
+                    System.IO.Directory.Exists(initialFolder))
+                {
+                    IShellItem startFolder = null;
+                    try
+                    {
+                        Guid shellItemGuid = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
+                        SHCreateItemFromParsingName(initialFolder, IntPtr.Zero,
+                            ref shellItemGuid, out startFolder);
+                        if (startFolder != null) dialog.SetFolder(startFolder);
+                    }
+                    catch { }
+                    finally
+                    {
+                        if (startFolder != null) Marshal.ReleaseComObject(startFolder);
+                    }
+                }
                 dialog.SetOkButtonLabel("Select folder");
 
                 IntPtr hwnd = owner != null ? new WindowInteropHelper(owner).Handle : IntPtr.Zero;

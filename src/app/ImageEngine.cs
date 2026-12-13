@@ -1729,13 +1729,22 @@ namespace VeqloQuick
         // Used by the Convert/Compress windows instead of invented ratios.
         public static long EstimateEncodedSize(string inputPath, ImageFormatType targetFormat, int quality, bool preserveAlpha)
         {
+            return EstimateEncodedSize(inputPath, targetFormat, quality, preserveAlpha, false);
+        }
+
+        // quantizePng: true only for Compress, whose real PNG path
+        // quantizes. Convert writes a lossless PNG, so its estimate
+        // must encode the same way or it promises a smaller file
+        // than the one it will actually write.
+        public static long EstimateEncodedSize(string inputPath, ImageFormatType targetFormat, int quality, bool preserveAlpha, bool quantizePng)
+        {
             string tempPath = Path.Combine(Path.GetTempPath(),
                 "veqlo_estimate_" + Guid.NewGuid().ToString("N") + GetDefaultExtension(targetFormat));
             try
             {
                 using (Bitmap bmp = LoadBitmap(inputPath))
                 {
-                    if (targetFormat == ImageFormatType.Png && quality < 100)
+                    if (targetFormat == ImageFormatType.Png && quantizePng && quality < 100)
                         SaveAsOptimizedPng(bmp, tempPath, quality);
                     else
                         EncodeBitmap(bmp, targetFormat, quality, preserveAlpha, tempPath);

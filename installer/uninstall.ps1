@@ -1,5 +1,5 @@
 # installer/uninstall.ps1
-# Scripted uninstaller for Veqlo Quick v1.2
+# Scripted uninstaller for Veqlo Quick v1.3
 
 param(
     [string]$TargetDir = "$env:LOCALAPPDATA\Programs\Veqlo Quick",
@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = "SilentlyContinue"
 
 Write-Host "=============================================" -ForegroundColor Cyan
-Write-Host " Veqlo Quick v1.2 - Automated Uninstallation " -ForegroundColor Cyan
+Write-Host " Veqlo Quick v1.3 - Automated Uninstallation " -ForegroundColor Cyan
 Write-Host "=============================================" -ForegroundColor Cyan
 
 # 1. Stop running processes

@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.3.0 — Apple sheet
+
+A proper Apple-style sheet: system-grey grouped background, white
+inset groups with hairlines, native segmented control and switch,
+pill buttons, translucent material footer and one sober accent
+(system blue). No garish colours, no gradients. See
+`docs/design-system.md`.
+
+### Changed
+- Every window (Convert, Compress, Resize, Inspect, batch/progress,
+  empty/error/success states) and the installer share the same
+  grouped-sheet language, light and dark following Windows.
+- 28px bold titles, 15px body, uppercase section labels, file group
+  with a 56px photo thumbnail.
+- Apple behaviour (apple-design skill by Emil Kowalski, MIT): real
+  interruptible springs, feedback on pointer-down, sliding segmented
+  indicator, physical switch, slider with rubber-band ends, gentle
+  window entrance, reduced motion respected.
+- Liquid glass footer bar (app and installer) that costs almost
+  nothing: translucent fill, specular top edge and a layered static
+  shadow drawn as plain rounded rects. No backdrop blur, no
+  DropShadowEffect re-rendering on every press. See
+  `docs/design-system.md` for what was deliberately not used.
+
+### Fixed
+- Closing the installer (Esc or the X) during an install killed it
+  halfway through copying files. It now refuses until it finishes.
+- The segmented pill slid outside its track for custom values
+  (Compress quality between presets, Resize without quick scale).
+  It now hides when nothing is selected, and it animates again in
+  Convert/Compress instead of snapping.
+- Dragging the quality slider queued a full size-estimate encode per
+  tick. Estimates are now truly debounced: only the final value is
+  computed.
+- Cancelling a batch and then closing could leave the window
+  impossible to close. "Back" after failures now retries only the
+  files that failed, and a finished batch no longer says "Cancelled".
+- Inspect could be closed or navigated mid-strip/copy; Enter/Esc in
+  a text field could start or abort the operation; the switch knob
+  and slider thumb could stay deformed after a cancelled press.
+- Windows light/dark flips now update the installer live too, and
+  the switch track, focus ring and glass bar follow the theme.
+- The PNG size estimate in Convert promised a quantized size while
+  the real conversion is lossless. Estimates now encode exactly the
+  way the real operation does.
+
 ## 1.2.0 — quality pass
 
 ### Fixed

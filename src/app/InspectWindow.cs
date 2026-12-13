@@ -26,6 +26,8 @@ namespace VeqloQuick
         private int _currentIndex;
         private ImageMetadata _currentMeta;
         private bool _isCleaning;
+        private bool _isCopying;
+        private bool IsBusy { get { return _isCleaning || _isCopying; } }
 
         private StackPanel _contentStack;
         private TextBlock _fileHeader;
@@ -45,13 +47,14 @@ namespace VeqloQuick
         {
             _inputFiles = files != null ? new List<string>(files) : new List<string>();
             Title = "Veqlo Quick — Image Details";
-            Width = 600;
-            MinWidth = 540;
+            Width = 500;
+            MinWidth = 470;
             WpfTheme.ApplyToWindow(this);
             AllowDrop = true;
 
             BuildLayout();
             LoadCurrentFile();
+            Loaded += delegate { Motion.MaterializeIn((FrameworkElement)Content); };
 
             DragOver += delegate(object sender, DragEventArgs e)
             {
@@ -61,6 +64,7 @@ namespace VeqloQuick
             };
             Drop += delegate(object sender, DragEventArgs e)
             {
+                if (IsBusy) return;
                 string[] dropped = e.Data.GetData(DataFormats.FileDrop) as string[];
                 if (dropped == null || dropped.Length == 0) return;
                 List<string> list = new List<string>();
@@ -77,57 +81,51 @@ namespace VeqloQuick
             {
                 if (e.Key == Key.Left) { NavigateFile(-1); e.Handled = true; }
                 else if (e.Key == Key.Right) { NavigateFile(1); e.Handled = true; }
-                else if (e.Key == Key.Escape) { Close(); e.Handled = true; }
+                else if (e.Key == Key.Escape && !IsBusy) { Close(); e.Handled = true; }
+            };
+            Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e)
+            {
+                // Never die mid-strip/copy: the background thread
+                // would be killed with the process.
+                if (IsBusy)
+                {
+                    e.Cancel = true;
+                    ShowStatus("One moment — finishing the current action first.", false);
+                }
             };
         }
 
         private void BuildLayout()
         {
-            Grid root = new Grid { Margin = new Thickness(28, 24, 28, 24) };
+            Grid root = new Grid { Margin = new Thickness(20, 22, 20, 16) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // Header
-            Grid header = new Grid { Margin = new Thickness(0, 0, 0, 18) };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid header = new Grid { Margin = new Thickness(4, 0, 4, 20) };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            Border iconDisc = new Border
-            {
-                Width = 42,
-                Height = 42,
-                CornerRadius = new CornerRadius(21),
-                Background = WpfTheme.BrushAccentMuted,
-                Margin = new Thickness(0, 0, 14, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            ShapePath icon = LucideIcons.CreatePath(LucideIcons.Info, WpfTheme.BrushAccent, 20, 1.8);
-            icon.HorizontalAlignment = HorizontalAlignment.Center;
-            icon.VerticalAlignment = VerticalAlignment.Center;
-            iconDisc.Child = icon;
-            Grid.SetColumn(iconDisc, 0);
-            header.Children.Add(iconDisc);
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             StackPanel titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             titleStack.Children.Add(new TextBlock
             {
                 Text = "Image details",
                 FontSize = WpfTheme.FontSizeTitle,
-                FontWeight = FontWeights.SemiBold,
+                FontWeight = FontWeights.Bold,
                 FontFamily = WpfTheme.FontDisplay,
                 Foreground = WpfTheme.BrushTextPrimary
             });
             titleStack.Children.Add(new TextBlock
             {
-                Text = "Dimensions, camera data and location — and a one-click privacy clean.",
+                Text = "Size, camera data and location.",
                 FontSize = WpfTheme.FontSizeSubtitle,
                 Foreground = WpfTheme.BrushTextSecondary,
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 2, 0, 0)
+                Margin = new Thickness(0, 3, 16, 0)
             });
-            Grid.SetColumn(titleStack, 1);
+            Grid.SetColumn(titleStack, 0);
             header.Children.Add(titleStack);
+
             Grid.SetRow(header, 0);
             root.Children.Add(header);
 
@@ -142,9 +140,12 @@ namespace VeqloQuick
             root.Children.Add(scroller);
 
             // File bar with thumbnail and pager
-            Border fileBar = WpfTheme.CreateCard();
-            fileBar.Padding = new Thickness(12, 10, 14, 10);
-            fileBar.Margin = new Thickness(0, 0, 0, 14);
+            Border fileBar = WpfTheme.CreateGroup();
+            fileBar.Padding = new Thickness(0, 0, 0, 14);
+            fileBar.Margin = new Thickness(0, 0, 0, 24);
+            fileBar.Padding = new Thickness(14);
+            fileBar.BorderThickness = new Thickness(0, 0, 0, 1);
+            fileBar.BorderBrush = WpfTheme.BrushSeparator;
 
             Grid fileGrid = new Grid();
             fileGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -155,14 +156,16 @@ namespace VeqloQuick
             {
                 Width = 56,
                 Height = 56,
-                CornerRadius = new CornerRadius(14),
-                Background = WpfTheme.BrushControlFill,
+                CornerRadius = new CornerRadius(12),
+                BorderThickness = new Thickness(1),
+                BorderBrush = WpfTheme.BrushBorder,
+                Background = WpfTheme.BrushSegmentTrack,
                 Margin = new Thickness(0, 0, 14, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 ClipToBounds = true
             };
             _thumbnail = new Image { Width = 56, Height = 56, Stretch = Stretch.UniformToFill };
-            _thumbnail.Clip = new RectangleGeometry(new Rect(0, 0, 56, 56), 14, 14);
+            _thumbnail.Clip = new RectangleGeometry(new Rect(0, 0, 56, 56), 12, 12);
             thumbBorder.Child = _thumbnail;
             Grid.SetColumn(thumbBorder, 0);
             fileGrid.Children.Add(thumbBorder);
@@ -170,7 +173,7 @@ namespace VeqloQuick
             StackPanel fileText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             _fileHeader = new TextBlock
             {
-                FontSize = 15,
+                FontSize = 16,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = WpfTheme.BrushTextPrimary,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -180,7 +183,7 @@ namespace VeqloQuick
             {
                 FontSize = WpfTheme.FontSizeCaption,
                 Foreground = WpfTheme.BrushTextSecondary,
-                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 2, 0, 0)
             };
             fileText.Children.Add(_fileMeta);
@@ -192,9 +195,12 @@ namespace VeqloQuick
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            _btnPrev = WpfTheme.CreateGhostButton("‹");
+            _btnPrev = WpfTheme.CreateSecondaryButton("‹");
             _btnPrev.Width = 34;
-            _btnPrev.FontSize = 18;
+            _btnPrev.MinWidth = 34;
+            _btnPrev.Height = 34;
+            _btnPrev.FontSize = 17;
+            _btnPrev.Padding = new Thickness(0);
             AutomationProperties.SetName(_btnPrev, "Previous image");
             _btnPrev.Click += delegate { NavigateFile(-1); };
             pager.Children.Add(_btnPrev);
@@ -209,9 +215,12 @@ namespace VeqloQuick
             };
             pager.Children.Add(_pagerLabel);
 
-            _btnNext = WpfTheme.CreateGhostButton("›");
+            _btnNext = WpfTheme.CreateSecondaryButton("›");
             _btnNext.Width = 34;
-            _btnNext.FontSize = 18;
+            _btnNext.MinWidth = 34;
+            _btnNext.Height = 34;
+            _btnNext.FontSize = 17;
+            _btnNext.Padding = new Thickness(0);
             AutomationProperties.SetName(_btnNext, "Next image");
             _btnNext.Click += delegate { NavigateFile(1); };
             pager.Children.Add(_btnNext);
@@ -224,42 +233,62 @@ namespace VeqloQuick
             _specsPanel = new StackPanel();
             _contentStack.Children.Add(_specsPanel);
 
-            _statusLabel = new TextBlock
-            {
-                FontSize = WpfTheme.FontSizeCaption,
-                FontWeight = FontWeights.Medium,
-                Foreground = WpfTheme.BrushSuccess,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(2, 12, 0, 0),
-                Visibility = Visibility.Collapsed
-            };
+            _statusLabel = WpfTheme.CreateSectionFooter("");
+            _statusLabel.FontWeight = FontWeights.Medium;
+            _statusLabel.Foreground = WpfTheme.BrushSuccess;
+            _statusLabel.Visibility = Visibility.Collapsed;
             _contentStack.Children.Add(_statusLabel);
 
-            // Footer
-            Grid footer = new Grid { Margin = new Thickness(0, 18, 0, 0) };
+            // Actions as a grouped list (Settings style), then a floating
+            // bar with the single closing action.
+            StackPanel actionsSection = new StackPanel { Margin = new Thickness(0, 18, 0, 0) };
+            actionsSection.Children.Add(WpfTheme.CreateSectionLabel("Actions"));
+            Border actionsGroup = WpfTheme.CreateGroup();
+            StackPanel actionRows = new StackPanel();
+
+            _btnStrip = new Button { Content = "Remove photo data", Style = WpfTheme.ListRowButtonStyle };
+            _btnStrip.ToolTip = "Save a copy without camera or location metadata";
+            Motion.AttachPressFeedback(_btnStrip, 0.99);
+            AutomationProperties.SetName(_btnStrip, "Remove photo data");
+            _btnStrip.Click += delegate { ExecuteStripMetadata(); };
+            actionRows.Children.Add(_btnStrip);
+            actionRows.Children.Add(WpfTheme.CreateHairline());
+
+            _btnCopySpecs = new Button { Content = "Copy details", Style = WpfTheme.ListRowButtonStyle };
+            Motion.AttachPressFeedback(_btnCopySpecs, 0.99);
+            AutomationProperties.SetName(_btnCopySpecs, "Copy details");
+            _btnCopySpecs.Click += delegate { ExecuteCopySpecs(); };
+            actionRows.Children.Add(_btnCopySpecs);
+            actionRows.Children.Add(WpfTheme.CreateHairline());
+
+            _btnCopyImage = new Button { Content = "Copy image", Style = WpfTheme.ListRowButtonStyle };
+            Motion.AttachPressFeedback(_btnCopyImage, 0.99);
+            AutomationProperties.SetName(_btnCopyImage, "Copy image");
+            _btnCopyImage.Click += delegate { ExecuteCopyImage(); };
+            actionRows.Children.Add(_btnCopyImage);
+
+            actionsGroup.Child = actionRows;
+            actionsSection.Children.Add(actionsGroup);
+            _contentStack.Children.Add(actionsSection);
+
+            Border floatingBar = WpfTheme.CreateFloatingBar();
+            floatingBar.Margin = new Thickness(0, 16, 0, 0);
+            Grid footer = new Grid();
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            StackPanel leftButtons = new StackPanel { Orientation = Orientation.Horizontal };
-
-            _btnStrip = WpfTheme.CreateSecondaryButton("Privacy Clean");
-            _btnStrip.ToolTip = "Save a copy without camera or location metadata";
-            _btnStrip.Margin = new Thickness(0, 0, 8, 0);
-            _btnStrip.Click += delegate { ExecuteStripMetadata(); };
-            leftButtons.Children.Add(_btnStrip);
-
-            _btnCopySpecs = WpfTheme.CreateSecondaryButton("Copy Specs");
-            _btnCopySpecs.Margin = new Thickness(0, 0, 8, 0);
-            _btnCopySpecs.Click += delegate { ExecuteCopySpecs(); };
-            leftButtons.Children.Add(_btnCopySpecs);
-
-            _btnCopyImage = WpfTheme.CreateSecondaryButton("Copy Image");
-            _btnCopyImage.Click += delegate { ExecuteCopyImage(); };
-            leftButtons.Children.Add(_btnCopyImage);
-
-            Grid.SetColumn(leftButtons, 0);
-            footer.Children.Add(leftButtons);
+            TextBlock footerNote = new TextBlock
+            {
+                Text = "Veqlo Quick",
+                FontSize = WpfTheme.FontSizeCaption,
+                FontWeight = FontWeights.Medium,
+                Foreground = WpfTheme.BrushTextSecondary,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 0)
+            };
+            Grid.SetColumn(footerNote, 0);
+            footer.Children.Add(footerNote);
 
             _btnClose = WpfTheme.CreatePrimaryButton("Close");
             _btnClose.IsDefault = true;
@@ -267,9 +296,10 @@ namespace VeqloQuick
             _btnClose.Click += delegate { Close(); };
             Grid.SetColumn(_btnClose, 2);
             footer.Children.Add(_btnClose);
+            floatingBar.Child = footer;
 
-            Grid.SetRow(footer, 2);
-            root.Children.Add(footer);
+            Grid.SetRow(floatingBar, 2);
+            root.Children.Add(floatingBar);
 
             Content = root;
         }
@@ -313,6 +343,8 @@ namespace VeqloQuick
             {
                 _currentMeta = ImageEngine.GetMetadata(filePath);
                 _fileHeader.Text = _currentMeta.FileName;
+                _fileHeader.ToolTip = filePath;
+                AutomationProperties.SetName(_fileHeader, _currentMeta.FileName);
                 _fileMeta.Text = string.Format("{0} · {1} × {2} px · {3}",
                     _currentMeta.FormatName, _currentMeta.Width, _currentMeta.Height,
                     ImageEngine.FormatBytes(_currentMeta.FileSizeBytes));
@@ -324,7 +356,8 @@ namespace VeqloQuick
                 _fileHeader.Text = Path.GetFileName(filePath);
                 _fileMeta.Text = "Could not read this image.";
                 _specsPanel.Children.Clear();
-                Border errorCard = WpfTheme.CreateCard();
+                Border errorCard = WpfTheme.CreateGroup();
+                errorCard.Padding = new Thickness(0, 4, 0, 4);
                 errorCard.Child = new TextBlock
                 {
                     Text = QuickWindow.FriendlyError(ex),
@@ -340,7 +373,10 @@ namespace VeqloQuick
 
         private void UpdateActionButtons()
         {
-            bool enabled = _currentMeta != null && !_isCleaning;
+            bool enabled = _currentMeta != null && !IsBusy;
+            _btnPrev.IsEnabled = !IsBusy && _inputFiles.Count > 1 && _currentIndex > 0;
+            _btnNext.IsEnabled = !IsBusy && _inputFiles.Count > 1 &&
+                _currentIndex < _inputFiles.Count - 1;
             _btnStrip.IsEnabled = enabled;
             _btnCopySpecs.IsEnabled = enabled;
             _btnCopyImage.IsEnabled = enabled;
@@ -377,7 +413,7 @@ namespace VeqloQuick
 
         private void NavigateFile(int delta)
         {
-            if (_inputFiles.Count == 0) return;
+            if (IsBusy || _inputFiles.Count == 0) return;
             int next = _currentIndex + delta;
             if (next < 0 || next >= _inputFiles.Count) return;
             _currentIndex = next;
@@ -387,11 +423,6 @@ namespace VeqloQuick
         private void RenderSpecs()
         {
             _specsPanel.Children.Clear();
-
-            Grid grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             List<SpecRow> techRows = new List<SpecRow>();
             techRows.Add(new SpecRow("Dimensions",
@@ -412,9 +443,7 @@ namespace VeqloQuick
             if (!string.IsNullOrEmpty(_currentMeta.ModifiedDate))
                 techRows.Add(new SpecRow("Modified", _currentMeta.ModifiedDate));
 
-            Border techCard = CreateSpecCard("Image", techRows);
-            Grid.SetColumn(techCard, 0);
-            grid.Children.Add(techCard);
+            _specsPanel.Children.Add(CreateSpecSection("Image", techRows));
 
             List<SpecRow> exifRows = new List<SpecRow>();
             string camera = ((_currentMeta.CameraMake ?? "") + " " +
@@ -441,11 +470,9 @@ namespace VeqloQuick
             exifRows.Add(new SpecRow("Location",
                 hasGps ? _currentMeta.GpsCoordinates : "None recorded"));
 
-            Border exifCard = CreateSpecCard("Camera & privacy", exifRows);
-            Grid.SetColumn(exifCard, 2);
-            grid.Children.Add(exifCard);
-
-            _specsPanel.Children.Add(grid);
+            StackPanel exifSection = CreateSpecSection("Camera & privacy", exifRows);
+            exifSection.Margin = new Thickness(0, 22, 0, 0);
+            _specsPanel.Children.Add(exifSection);
 
             if (hasGps)
             {
@@ -453,46 +480,57 @@ namespace VeqloQuick
                 {
                     Background = WpfTheme.BrushWarningMuted,
                     CornerRadius = new CornerRadius(WpfTheme.RadiusCard),
-                    Padding = new Thickness(14, 11, 14, 11),
-                    Margin = new Thickness(0, 12, 0, 0)
+                    Padding = new Thickness(14, 12, 16, 12),
+                    Margin = new Thickness(0, 16, 0, 0)
                 };
-                warning.Child = new TextBlock
+                Grid warnGrid = new Grid();
+                warnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                warnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                ShapePath shield = LucideIcons.CreatePath(
+                    LucideIcons.Shield, WpfTheme.BrushWarning, 20, 1.8);
+                shield.Margin = new Thickness(0, 1, 12, 0);
+                shield.VerticalAlignment = VerticalAlignment.Top;
+                Grid.SetColumn(shield, 0);
+                warnGrid.Children.Add(shield);
+                TextBlock warnText = new TextBlock
                 {
-                    Text = "This photo contains GPS location data. Use Privacy Clean " +
+                    Text = "This photo contains GPS location data. Use Remove photo data " +
                            "before sharing it if you do not want people to know where it was taken.",
-                    FontSize = WpfTheme.FontSizeCaption,
+                    FontSize = 13,
                     Foreground = WpfTheme.BrushTextPrimary,
                     TextWrapping = TextWrapping.Wrap
                 };
+                Grid.SetColumn(warnText, 1);
+                warnGrid.Children.Add(warnText);
+                warning.Child = warnGrid;
                 _specsPanel.Children.Add(warning);
             }
         }
 
-        private Border CreateSpecCard(string title, List<SpecRow> rows)
+        // One grouped section: uppercase header + inset list rows with
+        // label left, value right, hairlines between (never after last).
+        private StackPanel CreateSpecSection(string title, List<SpecRow> rows)
         {
-            Border card = WpfTheme.CreateCard();
+            StackPanel section = new StackPanel();
+            section.Children.Add(WpfTheme.CreateSectionLabel(title));
+
+            Border group = WpfTheme.CreateGroup();
             StackPanel stack = new StackPanel();
 
-            stack.Children.Add(new TextBlock
+            for (int i = 0; i < rows.Count; i++)
             {
-                Text = title,
-                FontSize = 14,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = WpfTheme.BrushTextPrimary,
-                Margin = new Thickness(0, 0, 0, 10)
-            });
-
-            foreach (SpecRow row in rows)
-            {
-                Grid rowGrid = new Grid { Margin = new Thickness(0, 3, 0, 3) };
-                rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+                SpecRow row = rows[i];
+                Grid rowGrid = new Grid { MinHeight = 24 };
                 rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
 
                 TextBlock label = new TextBlock
                 {
                     Text = row.Label,
-                    FontSize = WpfTheme.FontSizeCaption,
-                    Foreground = WpfTheme.BrushTextSecondary
+                    FontSize = WpfTheme.FontSizeBody,
+                    Foreground = WpfTheme.BrushTextPrimary,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 16, 0)
                 };
                 Grid.SetColumn(label, 0);
                 rowGrid.Children.Add(label);
@@ -500,18 +538,23 @@ namespace VeqloQuick
                 TextBlock value = new TextBlock
                 {
                     Text = row.Value,
-                    FontSize = WpfTheme.FontSizeCaption,
-                    FontWeight = FontWeights.Medium,
-                    Foreground = WpfTheme.BrushTextPrimary,
-                    TextWrapping = TextWrapping.Wrap
+                    FontSize = WpfTheme.FontSizeBody,
+                    Foreground = WpfTheme.BrushTextSecondary,
+                    TextAlignment = TextAlignment.Right,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(value, 1);
                 rowGrid.Children.Add(value);
-                stack.Children.Add(rowGrid);
+
+                stack.Children.Add(WpfTheme.PadRow(rowGrid, 8));
+                if (i < rows.Count - 1)
+                    stack.Children.Add(WpfTheme.CreateHairline());
             }
 
-            card.Child = stack;
-            return card;
+            group.Child = stack;
+            section.Children.Add(group);
+            return section;
         }
 
         private string GetCommonAspect(int w, int h)
@@ -569,9 +612,10 @@ namespace VeqloQuick
 
         private void ExecuteCopyImage()
         {
-            if (_currentMeta == null) return;
+            if (_currentMeta == null || IsBusy) return;
             string file = _currentMeta.FilePath;
-            _btnCopyImage.IsEnabled = false;
+            _isCopying = true;
+            UpdateActionButtons();
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
@@ -594,6 +638,7 @@ namespace VeqloQuick
                             ShowStatus("Could not copy the image: " +
                                 QuickWindow.FriendlyError(ex), true);
                         }
+                        _isCopying = false;
                         UpdateActionButtons();
                     });
                 }
@@ -603,6 +648,7 @@ namespace VeqloQuick
                     {
                         ShowStatus("Could not copy the image: " +
                             QuickWindow.FriendlyError(ex), true);
+                        _isCopying = false;
                         UpdateActionButtons();
                     });
                 }
@@ -625,7 +671,7 @@ namespace VeqloQuick
                     Dispatcher.BeginInvoke((Action)delegate
                     {
                         _isCleaning = false;
-                        _btnStrip.Content = "Privacy Clean";
+                        _btnStrip.Content = "Remove photo data";
                         UpdateActionButtons();
                         ShowStatus("Privacy clean complete: saved as '" +
                             Path.GetFileName(cleanPath) +
@@ -637,7 +683,7 @@ namespace VeqloQuick
                     Dispatcher.BeginInvoke((Action)delegate
                     {
                         _isCleaning = false;
-                        _btnStrip.Content = "Privacy Clean";
+                        _btnStrip.Content = "Remove photo data";
                         UpdateActionButtons();
                         ShowStatus("Could not clean metadata: " +
                             QuickWindow.FriendlyError(ex), true);

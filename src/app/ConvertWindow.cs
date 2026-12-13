@@ -31,7 +31,8 @@ namespace VeqloQuick
             ImageFormatType.Ico
         };
 
-        private List<ToggleButton> _formatCards = new List<ToggleButton>();
+        private Border _formatSegmented;
+        private TextBlock _formatCaption;
         private ModernSliderControl _qualitySlider;
         private TextBlock _qualityLabel;
         private TextBlock _qualityCaption;
@@ -47,11 +48,11 @@ namespace VeqloQuick
         protected override void BuildOptions(StackPanel stack)
         {
             // Restore last choices (first build only; drop keeps current ones).
-            if (_formatCards.Count == 0 && _qualitySlider == null)
+            if (_formatSegmented == null && _qualitySlider == null)
             {
                 string savedFormat = UserSettings.GetString("ConvertFormat", "");
                 ImageFormatType parsed;
-                if (Enum.TryParse(savedFormat, out parsed) && parsed != ImageFormatType.Unknown)
+                if (Enum.TryParse(savedFormat, out parsed) && Enum.IsDefined(typeof(ImageFormatType), parsed) && parsed != ImageFormatType.Unknown && Array.IndexOf(_formats, parsed) >= 0)
                     _selectedTarget = parsed;
                 else if (PrimaryInfo != null && PrimaryInfo.Format == ImageFormatType.Png)
                     _selectedTarget = ImageFormatType.WebP;
@@ -64,29 +65,30 @@ namespace VeqloQuick
 
             stack.Children.Add(WpfTheme.CreateSectionLabel("Format"));
 
-            _formatCards.Clear();
-            Grid grid = new Grid { Margin = new Thickness(0, 0, 0, 16) };
-            for (int i = 0; i < 3; i++)
-            {
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                if (i < 2) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
-            }
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
+            // One segmented control instead of six competing cards: every
+            // format visible, one tap, consequence explained underneath.
+            string[] formatLabels = new string[_formats.Length];
             for (int i = 0; i < _formats.Length; i++)
-            {
-                ToggleButton card = CreateFormatCard(_formats[i]);
-                Grid.SetColumn(card, (i % 3) * 2);
-                Grid.SetRow(card, (i / 3) * 2);
-                grid.Children.Add(card);
-                _formatCards.Add(card);
-            }
-            stack.Children.Add(grid);
+                formatLabels[i] = ImageEngine.GetFormatDisplayName(_formats[i]);
+            _formatSegmented = WpfTheme.CreateSegmentedControl(
+                formatLabels,
+                Array.IndexOf(_formats, _selectedTarget),
+                delegate(int index)
+                {
+                    _selectedTarget = _formats[index];
+                    UpdateFormatVisuals();
+                    RequestSizeEstimate();
+                });
+            stack.Children.Add(_formatSegmented);
 
-            Border optionsCard = WpfTheme.CreateCard();
+            _formatCaption = WpfTheme.CreateSectionFooter("");
+            _formatCaption.Margin = new Thickness(16, 8, 16, 20);
+            stack.Children.Add(_formatCaption);
+
+            stack.Children.Add(WpfTheme.CreateSectionLabel("Options"));
+            Border optionsCard = WpfTheme.CreateGroup();
             StackPanel options = new StackPanel();
+            StackPanel qualityBlock = new StackPanel();
 
             // Quality
             Grid qualityRow = new Grid();
@@ -112,7 +114,7 @@ namespace VeqloQuick
             };
             Grid.SetColumn(_qualityLabel, 1);
             qualityRow.Children.Add(_qualityLabel);
-            options.Children.Add(qualityRow);
+            qualityBlock.Children.Add(qualityRow);
 
             _qualitySlider = new ModernSliderControl
             {
@@ -128,17 +130,19 @@ namespace VeqloQuick
                 _qualityLabel.Text = _selectedQuality + "%";
                 RequestSizeEstimate();
             };
-            options.Children.Add(_qualitySlider);
+            qualityBlock.Children.Add(_qualitySlider);
 
             _qualityCaption = WpfTheme.CreateCaption("");
-            options.Children.Add(_qualityCaption);
+            _qualityCaption.Margin = new Thickness(0, 2, 0, 0);
+            qualityBlock.Children.Add(_qualityCaption);
+            options.Children.Add(WpfTheme.PadRow(qualityBlock, 14));
 
             options.Children.Add(Divider());
 
             ToggleButton alphaSwitch;
             Grid alphaRow = WpfTheme.CreateSwitchRow(
                 "Keep transparency",
-                "For formats that support it. Otherwise transparent areas become white.",
+                "Formats without transparency get a white background.",
                 _preserveAlpha, out alphaSwitch);
             _alphaSwitch = alphaSwitch;
             _alphaSwitch.Click += delegate
@@ -146,60 +150,20 @@ namespace VeqloQuick
                 _preserveAlpha = _alphaSwitch.IsChecked == true;
                 RequestSizeEstimate();
             };
-            options.Children.Add(alphaRow);
+            options.Children.Add(WpfTheme.PadRow(alphaRow, 10));
 
             options.Children.Add(Divider());
-            options.Children.Add(CreateDestinationRow());
+            options.Children.Add(WpfTheme.PadRow(CreateDestinationRow(), 10));
 
             optionsCard.Child = options;
             stack.Children.Add(optionsCard);
 
-            _estimateLabel = new TextBlock
-            {
-                FontSize = WpfTheme.FontSizeCaption,
-                Foreground = WpfTheme.BrushTextSecondary,
-                Margin = new Thickness(2, 12, 0, 0)
-            };
+            _estimateLabel = WpfTheme.CreateSectionFooter("");
+            _estimateLabel.FontWeight = FontWeights.Medium;
             stack.Children.Add(_estimateLabel);
 
             UpdateFormatVisuals();
             RequestSizeEstimate();
-        }
-
-        private ToggleButton CreateFormatCard(ImageFormatType format)
-        {
-            StackPanel content = new StackPanel();
-            content.Children.Add(new TextBlock
-            {
-                Text = ImageEngine.GetFormatDisplayName(format),
-                FontSize = 15,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = WpfTheme.BrushTextPrimary
-            });
-            content.Children.Add(new TextBlock
-            {
-                Text = FormatDescription(format),
-                FontSize = WpfTheme.FontSizeSmall,
-                Foreground = WpfTheme.BrushTextSecondary,
-                Margin = new Thickness(0, 2, 0, 0)
-            });
-
-            ToggleButton card = new ToggleButton
-            {
-                Content = content,
-                Style = WpfTheme.SelectableCardStyle,
-                Tag = format,
-                IsChecked = format == _selectedTarget
-            };
-            AutomationProperties.SetName(card,
-                "Convert to " + ImageEngine.GetFormatDisplayName(format));
-            card.Click += delegate
-            {
-                _selectedTarget = (ImageFormatType)card.Tag;
-                UpdateFormatVisuals();
-                RequestSizeEstimate();
-            };
-            return card;
         }
 
         private static string FormatDescription(ImageFormatType format)
@@ -218,10 +182,12 @@ namespace VeqloQuick
 
         private void UpdateFormatVisuals()
         {
-            foreach (ToggleButton card in _formatCards)
-            {
-                card.IsChecked = (ImageFormatType)card.Tag == _selectedTarget;
-            }
+            if (_formatSegmented != null)
+                WpfTheme.SetSegmentedIndex(_formatSegmented,
+                    Array.IndexOf(_formats, _selectedTarget));
+            if (_formatCaption != null)
+                _formatCaption.Text = ImageEngine.GetFormatDisplayName(_selectedTarget) +
+                    " — " + FormatDescription(_selectedTarget) + ".";
 
             bool lossy = _selectedTarget == ImageFormatType.Jpeg ||
                          _selectedTarget == ImageFormatType.WebP;
